@@ -513,9 +513,9 @@ def main() -> int:
         return 2
 
     try:
-        with psycopg.connect(source_url, row_factory=dict_row) as source:
+        with psycopg.connect(source_url, row_factory=dict_row, prepare_threshold=None) as source:
             source.execute("set transaction isolation level repeatable read, read only")
-            with psycopg.connect(target_url, row_factory=dict_row) as target:
+            with psycopg.connect(target_url, row_factory=dict_row, prepare_threshold=None) as target:
                 if same_database(source, target):
                     raise RuntimeError("Source and target resolve to the same database.")
                 if not args.apply:
