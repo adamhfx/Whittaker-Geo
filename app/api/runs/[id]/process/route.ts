@@ -1,6 +1,10 @@
-import { actor, ApiError, dbError, failure, manifestFor, ok, owned } from "../../../_route";
+import { actor, ApiError, failure, manifestFor, ok, owned } from "../../../_route";
 import { engineEndpoint, EngineEvaluationError, evaluateSavedDraft } from "@/lib/evaluation";
 import { savedRunsEnabled } from "@/lib/saved-runs";
+import { transaction } from "@/lib/db";
+import { putPrivateFile } from "@/lib/private-storage";
+
+class StaleLease extends Error {}
 
 // An explicit browser POST drives one immutable snapshot. No background process
 // or scheduler is needed; a later request can reclaim an interrupted lease.
@@ -12,21 +16,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const run = await owned(db, "runs", id, user.id);
     if (!["queued", "running"].includes(run.status)) return ok({ run });
     const token = crypto.randomUUID();
-    const { data: claimed, error } = await db.rpc("claim_requested_run", {
-      p_user: user.id, p_run: id, p_token: token,
-    });
-    if (error) dbError(error.message);
+    const { rows: [{ claimed }] } = await db.query<{ claimed: boolean }>(
+      "select public.claim_requested_run($1, $2, $3) as claimed", [user.id, id, token],
+    );
     if (!claimed) return ok({ run: await owned(db, "runs", id, user.id) }, 202);
 
-    const finish = async (outcome: string, path: string | null = null, result: unknown = null) => {
-      const response = await db.rpc("finish_requested_run", {
-        p_user: user.id, p_run: id, p_token: token,
-        p_outcome: outcome, p_export: path, p_result: result,
-      });
-      if (response.error) throw new Error("PUBLICATION_UNAVAILABLE");
-      return response.data === true;
-    };
-    let publicationAttempted = false;
+    const finishSql = "select public.finish_requested_run($1, $2, $3, $4, $5, $6) as finished";
+    let publishing = false;
     try {
       const { manifest, approved } = await manifestFor(run.calculator_id, run.calculator_version);
       if (!approved) throw new Error("MODEL_REVIEW_REQUIRED");
@@ -40,23 +36,28 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         signal: AbortSignal.timeout(90_000),
       });
       const path = `${user.id}/${id}/${token}.xlsx`;
-      const upload = await db.storage.from("calculation-exports").upload(path, workbook, {
-        contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", upsert: false,
+      publishing = true;
+      await transaction(async (client) => {
+        const { rows: [{ finished }] } = await client.query<{ finished: boolean }>(
+          finishSql, [user.id, id, token, "succeeded", path, result],
+        );
+        if (!finished) throw new StaleLease();
+        await putPrivateFile({
+          bucket: "calculation-exports", key: path, bytes: workbook, client,
+          contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
       });
-      if (upload.error) throw new Error("STORAGE_UNAVAILABLE");
-      // If the reply is lost after commit, leave publication untouched. Never
-      // remove a file that a successfully committed run may already reference.
-      publicationAttempted = true;
-      await finish("succeeded", path, result);
     } catch (error) {
-      const retryable = error instanceof Error && (
-        ["ENGINE_BUSY", "STORAGE_UNAVAILABLE"].includes(error.message) ||
+      const retryable = publishing || (error instanceof Error && (
+        error.message === "ENGINE_BUSY" ||
         ["AbortError", "TimeoutError"].includes(error.name) ||
         error instanceof EngineEvaluationError && error.code === "connection_failed"
-      );
-      if (!publicationAttempted) await finish(retryable ? "retry" : "failed");
-      console.error(JSON.stringify({ event: "saved_calculation_pending_or_failed",
-        code: publicationAttempted ? "publication_uncertain" : retryable ? "retry" : "calculation_failed" }));
+      ));
+      if (!(error instanceof StaleLease)) {
+        // The database only releases this token's still-current lease, including if the publish reply was lost.
+        await db.query(finishSql, [user.id, id, token, retryable ? "retry" : "failed", null, null]);
+        console.error(JSON.stringify({ event: "saved_calculation_pending_or_failed", code: retryable ? "retry" : "calculation_failed" }));
+      }
     }
     return ok({ run: await owned(db, "runs", id, user.id) });
   } catch (error) {

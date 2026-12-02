@@ -42,7 +42,6 @@ def main():
     # No live database calls and no model approval changes. This local-only
     # loader supplies the one explicit candidate selected by the owner.
     service = PreviewService(engine_secret=os.environ.get('CALC_ENGINE_SECRET', ''),
-        supabase_url='local-owner-review', service_key='not-used-in-local-review',
         model_loader=local_loader, evaluator=office.evaluate, timeout=24,
         max_concurrency=1, limiter=SlidingWindowLimiter(limit=120))
     server = PreviewHTTPServer(('127.0.0.1', args.port), service)

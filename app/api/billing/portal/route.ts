@@ -4,11 +4,10 @@ export async function POST(request: Request) {
   try {
     const { user, db } = await actor(request);
     if (!billingEnabled()) throw new ApiError(503, "Billing is not available.");
-    const { data: sub } = await db
-      .from("subscriptions")
-      .select("stripe_customer_id")
-      .eq("user_id", user.id)
-      .maybeSingle();
+    const { rows: [sub] } = await db.query<{ stripe_customer_id: string | null }>(
+      "select stripe_customer_id from public.subscriptions where user_id = $1",
+      [user.id],
+    );
     if (!sub?.stripe_customer_id)
       throw new ApiError(404, "Billing account not found.");
     const c = await stripeClient().customers.retrieve(sub.stripe_customer_id);

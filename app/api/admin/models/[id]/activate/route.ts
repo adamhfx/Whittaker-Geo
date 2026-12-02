@@ -20,13 +20,11 @@ export async function POST(
         "A reviewed calculator version and expected current version are required.",
       );
 
-    const { data: target, error: targetError } = await db
-      .from("calculator_versions")
-      .select("version,approved,manifest")
-      .eq("calculator_id", calculatorId)
-      .eq("version", version)
-      .single();
-    if (targetError || !target || !target.approved)
+    const { rows: [target] } = await db.query<{ approved: boolean; manifest: unknown }>(
+      "select approved, manifest from public.calculator_versions where calculator_id = $1 and version = $2",
+      [calculatorId, version],
+    );
+    if (!target?.approved)
       throw new ApiError(
         409,
         "That calculator version is not approved for activation.",
@@ -47,18 +45,13 @@ export async function POST(
         "That calculator version has invalid catalog metadata.",
       );
 
-    const { data: calculator, error } = await db
-      .from("calculators")
-      .update({
-        current_version: version,
-        name: manifest.name,
-        description: manifest.description,
-      })
-      .eq("id", calculatorId)
-      .eq("current_version", expectedCurrentVersion)
-      .select("id,name,description,current_version")
-      .maybeSingle();
-    if (error) throw new Error("activation failed");
+    const { rows: [calculator] } = await db.query(
+      `update public.calculators c set current_version = $2, name = $4, description = $5
+       where c.id = $1 and c.current_version = $3 and exists (
+         select 1 from public.calculator_versions v where v.calculator_id = c.id and v.version = $2 and v.approved
+       ) returning c.id, c.name, c.current_version`,
+      [calculatorId, version, expectedCurrentVersion, manifest.name, manifest.description],
+    );
     if (!calculator)
       throw new ApiError(
         409,

@@ -1,7 +1,8 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { adminClient, userClient } from "./supabase";
-import type { Manifest } from "./types";
+import { currentUser } from "./auth";
+import { database } from "./db";
+import type { Calculation, InputValues, Manifest } from "./types";
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -17,45 +18,39 @@ export async function actor(request?: Request) {
     if (request.headers.get("origin") !== expected)
       throw new ApiError(403, "Invalid request origin.");
   }
-  const supabase = await userClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-  if (error && process.env.DEBUG_AUTH_ERRORS === "true")
-    console.error(
-      JSON.stringify({
-        event: "auth_error",
-        code: error.code ?? null,
-        status: error.status ?? null,
-      }),
-    );
-  if (error || !user) throw new ApiError(401, "Please sign in.");
-  return { user, db: adminClient() };
+  const user = await currentUser(request);
+  if (!user) throw new ApiError(401, "Please sign in.");
+  return { user, db: database() };
 }
 export async function manifestFor(id: string, version?: string) {
-  const db = adminClient();
-  let v = version;
-  if (!v) {
-    const { data } = await db
-      .from("calculators")
-      .select("current_version")
-      .eq("id", id)
-      .single();
-    v = data?.current_version;
+  const { rows } = await database().query<{ manifest: Manifest; approved: boolean }>(
+    `select v.manifest, v.approved from public.calculator_versions v
+     join public.calculators c on c.id = v.calculator_id
+     where c.id = $1 and v.version = coalesce($2, c.current_version)`,
+    [id, version ?? null],
+  );
+  if (!rows[0]) throw new ApiError(404, "Calculator version not found.");
+  return rows[0];
+}
+
+export async function saveCalculation(values: {
+  userId: string;
+  id: string;
+  calculatorId: string;
+  version: string;
+  name: string;
+  inputs: InputValues;
+  revision?: number;
+}) {
+  try {
+    const { rows } = await database().query<Calculation>(
+      "select * from public.save_calculation($1, $2, $3, $4, $5, $6, $7)",
+      [values.userId, values.id, values.calculatorId, values.version, values.name, values.inputs, values.revision ?? null],
+    );
+    return rows[0];
+  } catch (error) {
+    dbError(error instanceof Error ? error.message : "");
   }
-  if (!v) throw new ApiError(404, "Calculator not found.");
-  const { data, error } = await db
-    .from("calculator_versions")
-    .select("manifest,approved")
-    .eq("calculator_id", id)
-    .eq("version", v)
-    .single();
-  if (error || !data) throw new ApiError(404, "Calculator version not found.");
-  return {
-    manifest: data.manifest as Manifest,
-    approved: data.approved as boolean,
-  };
 }
 export { publicManifest } from "./public-manifest";
 export async function body(request: Request) {
@@ -67,7 +62,7 @@ export async function body(request: Request) {
     throw new ApiError(400, "Invalid request.");
   }
 }
-export function dbError(message: string) {
+export function dbError(message: string): never {
   const messages: Record<string, [number, string]> = {
     SUBSCRIPTION_REQUIRED: [402, "An active subscription is required."],
     REVISION_CONFLICT: [

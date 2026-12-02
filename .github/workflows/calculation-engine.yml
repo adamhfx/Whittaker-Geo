@@ -45,8 +45,8 @@ jobs:
     steps:
       - name: Trigger optional Render deploy hooks
         env:
-          RENDER_LIVE_DEPLOY_HOOK: ${{ secrets.RENDER_LIVE_DEPLOY_HOOK }}
-          RENDER_SAVED_DEPLOY_HOOK: ${{ secrets.RENDER_SAVED_DEPLOY_HOOK }}
+          RENDER_LIVE_DEPLOY_HOOK: ${{ secrets.RENDER_NEON_LIVE_DEPLOY_HOOK }}
+          RENDER_SAVED_DEPLOY_HOOK: ${{ secrets.RENDER_NEON_SAVED_DEPLOY_HOOK }}
           DEPLOY_COMMIT: ${{ github.sha }}
         run: |
           python3 - <<'PY'

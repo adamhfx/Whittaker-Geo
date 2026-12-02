@@ -36,7 +36,7 @@ def evaluator(path,m,inputs,**kwargs):
 
 
 def service(store=Store):
-    return PreviewService(engine_secret='test-private-engine-secret-of-at-least-32-characters',supabase_url='https://supabase.test',service_key='private-key',evaluator=evaluator,preparation_store_factory=store)
+    return PreviewService(engine_secret='test-private-engine-secret-of-at-least-32-characters',database_url='postgresql://test',evaluator=evaluator,preparation_store_factory=store)
 
 
 def request():

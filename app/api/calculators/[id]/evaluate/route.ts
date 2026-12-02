@@ -1,5 +1,5 @@
 import { actor, body, failure, manifestFor, ok, ApiError } from "../../../_route";
-import { paidAccess, validateInputs } from "@/lib/validation";
+import { validateInputs } from "@/lib/validation";
 import { engineEndpoint, evaluateDraft, EngineEvaluationError } from "@/lib/evaluation";
 
 function retryableCalculationResponse(message: string) {
@@ -21,10 +21,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       throw new ApiError(400, "Invalid calculation inputs.");
     const { manifest, approved } = await manifestFor((await params).id, payload.version);
     if (!approved) throw new ApiError(409, "This model is awaiting numerical approval. Live results are unavailable.");
-    const { data: subscription, error } = await db.from("subscriptions")
-      .select("status,paid_until").eq("user_id", user.id).maybeSingle();
-    if (error) throw new ApiError(503, "Unable to verify workspace access. Please retry.");
-    if (!paidAccess(subscription)) throw new ApiError(402, "An active subscription is required for live calculations.");
+    const { rows: [access] } = await db.query<{ allowed: boolean }>(
+      "select public.has_paid_access($1) as allowed", [user.id],
+    );
+    if (!access.allowed) throw new ApiError(402, "An active subscription is required for live calculations.");
     const errors = validateInputs(payload.inputs, manifest, true);
     if (errors.length) throw new ApiError(400, errors.slice(0, 4).join(" "));
     const secret = process.env.CALC_ENGINE_SECRET;

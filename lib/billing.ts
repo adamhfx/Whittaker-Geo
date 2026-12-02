@@ -1,6 +1,6 @@
 import "server-only";
 import Stripe from "stripe";
-import { adminClient } from "./supabase";
+import { database } from "./db";
 import {
   DISPLAY_PRICES,
   intervalForPrice,
@@ -46,7 +46,6 @@ export async function validatePrice(interval: BillingInterval) {
 }
 
 export async function applyStripeEvent(event: Stripe.Event) {
-  const db = adminClient();
   const obj = event.data.object as Stripe.Subscription | Stripe.Invoice;
   if (
     !event.type.startsWith("customer.subscription.") &&
@@ -133,22 +132,14 @@ export async function applyStripeEvent(event: Stripe.Event) {
   }
   const status = safeSubscriptionStatus(canonical.status);
   const cancel = !!canonical.cancel_at_period_end;
-  const { data: owner } = await db
-    .from("subscriptions")
-    .select("user_id,stripe_customer_id")
-    .eq("stripe_customer_id", customerId)
-    .maybeSingle();
-  if (!owner?.user_id || owner.stripe_customer_id !== customerId) return;
-  const { error } = await db.rpc("apply_billing_event", {
-    p_event: event.id,
-    p_created: event.created,
-    p_user: owner.user_id,
-    p_customer: customerId,
-    p_subscription: subscriptionId,
-    p_status: status,
-    p_paid_until: paidUntil,
-    p_cancel: cancel,
-    p_interval: interval,
-  });
-  if (error) throw error;
+  const db = database();
+  const { rows: [owner] } = await db.query<{ user_id: string }>(
+    "select user_id from public.subscriptions where stripe_customer_id = $1",
+    [customerId],
+  );
+  if (!owner) return;
+  await db.query(
+    "select public.apply_billing_event($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+    [event.id, event.created, owner.user_id, customerId, subscriptionId, status, paidUntil, cancel, interval],
+  );
 }

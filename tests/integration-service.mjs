@@ -1,222 +1,123 @@
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
-import { createServerClient } from "@supabase/ssr";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import pg from "pg";
 
-const base = process.env.APP_URL || "http://localhost:3000";
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !anon || !service)
-  throw new Error("Supabase environment is not configured.");
-const admin = createClient(url, service, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
-const created = [];
-const users = [];
-const origin = new URL(base).origin;
+const base = new URL(process.env.TEST_APP_URL || "http://127.0.0.1:3048");
+const connection = new URL(process.env.TEST_DATABASE_URL || "postgresql://postgres:postgres@127.0.0.1:55447/postgres");
+for (const url of [base, connection]) {
+  if (!["localhost", "127.0.0.1"].includes(url.hostname))
+    throw new Error("Integration tests must use a disposable local app and database.");
+}
 
-function cookieClient() {
-  const jar = new Map();
-  return {
-    client: createServerClient(url, anon, {
-      cookies: {
-        getAll: () => [...jar].map(([name, value]) => ({ name, value })),
-        setAll: (values) =>
-          values.forEach(({ name, value }) => jar.set(name, value)),
-      },
-    }),
-    cookie: () => {
-      if (process.env.DEBUG_AUTH_COOKIES === "true")
-        console.error(
-          JSON.stringify({
-            authCookies: [...jar].map(([name, value]) => ({
-              name,
-              length: value.length,
-            })),
-          }),
-        );
-      return [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
-    },
-  };
-}
-async function newUser() {
-  const email = `modeldesk-it-${crypto.randomUUID()}@example.test`,
-    password = `T-${crypto.randomBytes(24).toString("base64url")}!a9`;
-  const { data, error } = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-  });
-  if (error) throw error;
-  users.push(data.user.id);
-  const auth = cookieClient();
-  const signed = await auth.client.auth.signInWithPassword({ email, password });
-  if (signed.error) throw signed.error;
-  return { id: data.user.id, auth };
-}
-async function request(path, options = {}, auth) {
-  const headers = new Headers(options.headers);
-  headers.set("origin", origin);
-  if (auth) headers.set("cookie", auth.cookie());
-  const response = await fetch(`${base}${path}`, { ...options, headers });
-  let json = null;
-  try {
-    json = await response.json();
-  } catch {}
-  return { response, json };
-}
-async function expect(path, status, options, auth) {
-  const result = await request(path, options, auth);
-  assert.equal(
-    result.response.status,
-    status,
-    `${path}: expected ${status}, got ${result.response.status}: ${JSON.stringify(result.json)}`,
+const db = new pg.Pool({ connectionString: connection.toString() });
+const checksum = (value) => createHash("sha256").update(value).digest("hex");
+
+async function signIn(id) {
+  const email = `migrated-${id}@example.test`;
+  const token = randomBytes(32).toString("base64url");
+  await db.query(
+    `insert into auth.app_users (id, email, email_normalized, email_verified_at, created_at)
+     values ($1, $2, $2, now(), now())`,
+    [id, email],
   );
-  return result.json;
+  await db.query(
+    `insert into auth.auth_email_tokens (token_hash, email, email_normalized, return_to, expires_at)
+     values ($1, $2, $2, '/calculations', now() + interval '15 minutes')`,
+    [checksum(token), email],
+  );
+  const preview = await request("/auth/email/verify");
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get("set-cookie")?.includes("geoflow-session=") ?? false, false);
+  assert.match(await preview.text(), /<form[^>]+action="\/auth\/email\/verify"/);
+  const verify = () => request("/auth/email/verify", {
+    method: "POST",
+    body: new URLSearchParams({ token }),
+  });
+  const accepted = await verify();
+  assert.match(accepted.headers.get("location") ?? "", /\/calculations$/);
+  const cookie = accepted.headers.getSetCookie().find((v) => v.startsWith("geoflow-session="))?.split(";")[0];
+  assert.ok(cookie, "a valid email challenge must set a new session");
+  const replay = await verify();
+  assert.match(replay.headers.get("location") ?? "", /error=bad_link/);
+  return cookie;
 }
-const json = (value) => ({
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(value),
-});
+
+function request(path, init = {}, cookie) {
+  const headers = new Headers(init.headers);
+  if (init.method && init.method !== "GET") headers.set("Origin", base.origin);
+  if (cookie) headers.set("Cookie", cookie);
+  return fetch(new URL(path, base), { ...init, headers, redirect: "manual" });
+}
 
 try {
-  const first = await newUser();
-  const second = await newUser();
-  const boot = await expect("/api/bootstrap", 200, undefined, first.auth);
-  const calculator = boot.calculators[0];
-  assert.ok(calculator?.id);
-  const { data: version, error: versionError } = await admin
-    .from("calculator_versions")
-    .select("version,approved")
-    .eq("calculator_id", calculator.id)
-    .eq("version", calculator.current_version)
-    .single();
-  if (versionError) throw versionError;
-  assert.equal(version.approved, false);
-  const until = new Date(Date.now() + 86400000).toISOString();
-  const { error: subError } = await admin
-    .from("subscriptions")
-    .upsert(
-      { user_id: first.id, status: "active", paid_until: until },
-      { onConflict: "user_id" },
-    );
-  if (subError) throw subError;
-  const calc = (
-    await expect(
-      "/api/calculations",
-      201,
-      json({
-        name: "Integration draft",
-        calculatorId: calculator.id,
-        version: version.version,
-        inputs: {},
-      }),
-      first.auth,
-    )
-  ).calculation;
-  created.push(calc.id);
-  const duplicate = (
-    await expect(
-      `/api/calculations/${calc.id}/duplicate`,
-      201,
-      { method: "POST" },
-      first.auth,
-    )
-  ).calculation;
-  created.push(duplicate.id);
-  const publicModel = await expect(
-    `/api/calculators/${calculator.id}?version=${encodeURIComponent(version.version)}`,
-    200,
-    undefined,
-    first.auth,
+  if (process.env.GOOGLE_CLIENT_ID) {
+    const google = await request("/auth/google?next=%2Fcalculations");
+    const redirect = new URL(google.headers.get("location"));
+    assert.equal(redirect.origin, "https://accounts.google.com");
+    assert.equal(redirect.searchParams.get("redirect_uri"), new URL("/auth/google/callback", base).href);
+    assert.equal(redirect.searchParams.get("code_challenge_method"), "S256");
+    const oauthCookie = google.headers.getSetCookie().find((v) => v.startsWith("geoflow-oauth-state="))?.split(";")[0];
+    assert.ok(oauthCookie);
+    const badState = await request("/auth/google/callback?code=fixture&state=wrong", {}, oauthCookie);
+    assert.match(badState.headers.get("location") ?? "", /error=oauth_state/);
+  }
+  const owner = randomUUID();
+  const visitor = randomUUID();
+  const calculate = randomUUID();
+  const run = randomUUID();
+  const catalog = `migration-test-${randomUUID()}`;
+  const path = `${owner}/${run}/existing.xlsx`;
+  const bytes = Buffer.from("synthetic non-proprietary export for ownership tests");
+  const ownerCookie = await signIn(owner);
+  const visitorCookie = await signIn(visitor);
+  await db.query("insert into public.calculators (id, name, description, current_version) values ($1, 'Imported model', '', 'v1')", [catalog]);
+  await db.query(
+    "insert into public.calculator_versions (calculator_id, version, manifest, template_path, template_sha256) values ($1, 'v1', '{}', 'test.xlsx', $2)",
+    [catalog, checksum(bytes)],
   );
-  const completeInputs = Object.fromEntries(
-    publicModel.manifest.fields.map((f) => [f.id, f.default]),
+  await db.query(
+    `insert into public.calculations (id, user_id, calculator_id, calculator_version, name, inputs, revision)
+     values ($1, $2, $3, 'v1', 'Existing calculation', '{"price":34}', 7)`,
+    [calculate, owner, catalog],
   );
-  await expect(`/api/calculations/${calc.id}`, 404, undefined, second.auth);
-  await expect(
-    `/api/calculations/${calc.id}`,
-    404,
-    {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "x", inputs: {}, revision: 1 }),
-    },
-    second.auth,
+  await db.query(
+    `insert into public.runs
+       (id, calculation_id, user_id, calculator_id, calculator_version, inputs,
+        calculation_revision, idempotency_key, status, result, export_path)
+     values ($1, $2, $3, $4, 'v1', '{"price":34}', 7, $5, 'succeeded', '{"retained":true}', $6)`,
+    [run, calculate, owner, catalog, randomUUID(), path],
   );
-  await expect(`/api/runs/no-such/download`, 404, undefined, second.auth);
-  await expect(
-    `/api/calculations/${calc.id}`,
-    409,
-    {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "stale", inputs: {}, revision: 0 }),
-    },
-    first.auth,
+  await db.query(
+    `insert into public.private_files (bucket, object_key, body, content_type, size_bytes, sha256)
+     values ('calculation-exports', $1, $2, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $3, $4)`,
+    [path, bytes, bytes.length, checksum(bytes)],
   );
-  await expect(
-    `/api/calculations/${calc.id}`,
-    200,
-    {
-      ...json({ name: calc.name, inputs: completeInputs, revision: 1 }),
-      method: "PATCH",
-    },
-    first.auth,
-  );
-  await expect(
-    `/api/calculations/${calc.id}/runs`,
-    409,
-    {
-      ...json({ revision: 2 }),
-      headers: {
-        "content-type": "application/json",
-        "idempotency-key": crypto.randomUUID(),
-      },
-    },
-    first.auth,
-  );
-  await expect(
-    "/api/billing/checkout",
-    503,
-    json({ interval: "month" }),
-    first.auth,
-  );
-  await admin
-    .from("subscriptions")
-    .update({
-      status: "active",
-      paid_until: new Date(Date.now() - 1000).toISOString(),
-    })
-    .eq("user_id", first.id);
-  await expect(
-    "/api/calculations",
-    402,
-    json({
-      name: "Expired",
-      calculatorId: calculator.id,
-      version: version.version,
-      inputs: {},
-    }),
-    first.auth,
-  );
-  await expect(`/api/calculations/${calc.id}`, 200, undefined, first.auth);
-  await expect("/api/bootstrap", 401, undefined);
-  console.log(
-    JSON.stringify({
-      ok: true,
-      createdUsers: users.length,
-      createdCalculations: created.length,
-    }),
-  );
+
+  const boot = await request("/api/bootstrap", {}, ownerCookie);
+  assert.equal(boot.status, 200);
+  const workspace = await boot.json();
+  assert.equal(workspace.user.id, owner);
+  assert.deepEqual(workspace.calculations.map((record) => record.id), [calculate]);
+  const project = await request(`/api/calculations/${calculate}`, {}, ownerCookie);
+  assert.equal(project.status, 200);
+  const history = await project.json();
+  assert.equal(history.calculation.revision, 7);
+  assert.equal(history.runs[0].id, run);
+  assert.deepEqual(history.runs[0].result, { retained: true });
+  const download = `/api/runs/${run}/download`;
+  const link = await request(download, {}, ownerCookie);
+  assert.equal(link.status, 200);
+  const { url } = await link.json();
+  assert.ok(url.startsWith("/api/"));
+  const file = await request(url, {}, ownerCookie);
+  assert.equal(file.status, 200);
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), bytes);
+  assert.equal((await request(url, {}, visitorCookie)).status, 404);
+  assert.equal((await request(`/api/calculations/${calculate}`, {}, visitorCookie)).status, 404);
+  assert.equal((await request(url)).status, 401);
+  assert.equal((await request("/api/auth/signout", { method: "POST" }, ownerCookie)).status, 200);
+  assert.equal((await request("/api/bootstrap", {}, ownerCookie)).status, 401);
+  console.log("Email sign-in, token replay, session revocation, saved ownership, run history and private export passed.");
 } finally {
-  if (created.length)
-    await admin.from("runs").delete().in("calculation_id", created);
-  if (created.length)
-    await admin.from("calculations").delete().in("id", created);
-  if (users.length)
-    await admin.from("subscriptions").delete().in("user_id", users);
-  for (const id of users) await admin.auth.admin.deleteUser(id);
+  await db.end();
 }

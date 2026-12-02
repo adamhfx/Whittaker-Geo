@@ -12,7 +12,6 @@ export default function PrivacyPage() {
         </header>
         <p className="eyebrow">Whittaker Geoscience</p>
         <h1>Privacy policy</h1>
-        <p className="privacy-updated">Last updated: October 22, 2026</p>
         <p>Whittaker Geoscience operates Whittaker Geo, an application for project economics and saved calculation scenarios. This notice describes how information is used when you sign in and use the application.</p>
 
         <h2>Account and sign-in information</h2>
@@ -26,8 +25,8 @@ export default function PrivacyPage() {
         <p>We use this information to provide sign-in, manage account access, perform calculations, save and retrieve your work, generate exports, and investigate service or security problems. Saved calculations are not published as public pages. Account ownership checks limit which saved projects a signed-in user can access.</p>
 
         <h2>Service providers</h2>
-        <p>Google provides Google sign-in and may serve profile images and fonts used by the application. Supabase provides authentication, database, and file-storage services. Cloudflare hosts and protects the website. Enabled calculation services may run on Render. These providers process information needed for their roles, including connection, authentication, and diagnostic information. Service operators may access information when needed to operate, support, or secure the application.</p>
-        <p>The providers’ own privacy information is available from <a href="https://policies.google.com/privacy">Google</a>, <a href="https://supabase.com/privacy">Supabase</a>, <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>, and <a href="https://render.com/privacy">Render</a>.</p>
+        <p>Google provides Google sign-in and may serve profile images and fonts. Render hosts the application and calculation engine. Neon stores accounts, saved calculations and private files in PostgreSQL. Resend delivers sign-in emails. Cloudflare provides DNS for our domain. These providers process the information needed for their roles. Service operators may access information when needed to operate, support, or secure the application.</p>
+        <p>See the privacy information from <a href="https://policies.google.com/privacy">Google</a>, <a href="https://render.com/privacy">Render</a>, <a href="https://neon.com/privacy-policy">Neon</a>, <a href="https://resend.com/legal/privacy-policy">Resend</a>, and <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>.</p>
 
         <h2>Browser storage and saved records</h2>
         <p>The application uses authentication cookies and browser storage to maintain sign-in and restore session drafts. Blocking or clearing that storage can sign you out or remove unsaved drafts. Saved project records and run history are kept to let you reopen your work. Contact us about account information, corrections, or requests to remove an account or its data.</p>
