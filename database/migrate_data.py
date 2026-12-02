@@ -332,6 +332,7 @@ def recovery_issues(db: psycopg.Connection, source: bool) -> dict[str, int]:
         banned_column = "u.banned_until" if "banned_until" in source_columns else "null::timestamptz"
         deleted_column = "u.deleted_at" if "deleted_at" in source_columns else "null::timestamptz"
         anonymous_column = "coalesce(u.is_anonymous,false)" if "is_anonymous" in source_columns else "false"
+        sso_column = "coalesce(u.is_sso_user,false)" if "is_sso_user" in source_columns else "false"
         users = """
           select u.id,
             case when nullif(u.email,'') is null then null else lower(normalize(btrim(u.email), NFKC)) end as email_normalized,
@@ -339,6 +340,7 @@ def recovery_issues(db: psycopg.Connection, source: bool) -> dict[str, int]:
             {banned_column} as banned_until,
             {deleted_column} as deleted_at,
             {anonymous_column} as is_anonymous,
+            {sso_column} as is_sso_user,
             exists(select 1 from auth.identities i where i.user_id=u.id and i.provider='google'
               and nullif(i.provider_id,'') is not null) as has_google_subject
           from auth.users u
@@ -346,10 +348,11 @@ def recovery_issues(db: psycopg.Connection, source: bool) -> dict[str, int]:
             banned_column=banned_column,
             deleted_column=deleted_column,
             anonymous_column=anonymous_column,
+            sso_column=sso_column,
         )
     else:
         users = """
-          select u.id,u.email_normalized,u.email_verified_at,u.banned_until,u.deleted_at,u.is_anonymous,
+          select u.id,u.email_normalized,u.email_verified_at,u.banned_until,u.deleted_at,u.is_anonymous,u.is_sso_user,
             exists(select 1 from auth.auth_identities i where i.user_id=u.id and i.provider='google'
               and nullif(i.subject,'') is not null) as has_google_subject
           from auth.app_users u
@@ -362,7 +365,17 @@ def recovery_issues(db: psycopg.Connection, source: bool) -> dict[str, int]:
         union select user_id from public.checkout_requests
       )
       select count(*) as count from saved_owners s join users u on u.id=s.user_id
-      where not u.has_google_subject and u.email_verified_at is null
+      where not u.has_google_subject and (u.email_verified_at is null or u.email_normalized is null)
+    """).fetchone()["count"]
+    google_unverified = db.execute(f"""
+      with users as ({users}), saved_owners as (
+        select user_id from public.calculations
+        union select user_id from public.runs
+        union select user_id from public.subscriptions
+        union select user_id from public.checkout_requests
+      )
+      select count(*) as count from saved_owners s join users u on u.id=s.user_id
+      where u.has_google_subject and (u.email_verified_at is null or u.email_normalized is null)
     """).fetchone()["count"]
     ambiguous = db.execute(f"""
       with users as ({users}), ambiguous_emails as (
@@ -384,16 +397,19 @@ def recovery_issues(db: psycopg.Connection, source: bool) -> dict[str, int]:
       select
         count(*) filter (where u.banned_until>now()) as actively_banned,
         count(*) filter (where u.deleted_at is not null) as deleted,
-        count(*) filter (where u.is_anonymous) as anonymous
+        count(*) filter (where u.is_anonymous) as anonymous,
+        count(*) filter (where u.is_sso_user) as sso
       from saved_owners s join users u on u.id=s.user_id
     """).fetchone()
     return {
         "saved_owners_without_google_or_verified_email": int(saved_missing),
+        "saved_owners_google_subject_without_verified_email": int(google_unverified),
         "ambiguous_normalized_email_groups_without_google_subject": int(ambiguous["groups"]),
         "ambiguous_normalized_email_accounts_without_google_subject": int(ambiguous["accounts"]),
         "actively_banned_saved_owners": int(states["actively_banned"]),
         "deleted_saved_owners": int(states["deleted"]),
         "anonymous_saved_owners": int(states["anonymous"]),
+        "sso_saved_owners": int(states["sso"]),
     }
 
 
