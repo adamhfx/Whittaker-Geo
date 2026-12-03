@@ -194,3 +194,35 @@ test("calculation test access requires a verified invited email and is revocable
     await db.close();
   }
 });
+
+test("verified sign-in claims only the invited administrator account once", async () => {
+  const db = new PGlite();
+  try {
+    for (const name of ["001_render_auth.sql", "002_render_core.sql", "008_administrator_invitations.sql"]) {
+      await db.exec(await readFile(new URL(`../database/migrations/${name}`, import.meta.url), "utf8"));
+    }
+    await db.exec(`insert into public.app_administrator_invitations
+      values ('verified@example.test'), ('unverified@example.test')`);
+    await db.query(
+      `insert into auth.app_users(id,email,email_normalized,email_verified_at)
+       values ($1,'verified@example.test','verified@example.test',now()),
+              ($2,'unverified@example.test','unverified@example.test',null),
+              (gen_random_uuid(),'other@example.test','other@example.test',now())`,
+      [admin, duplicateEmailUser],
+    );
+    const administrators = () => db.query<{ user_id: string }>(
+      "select user_id from public.app_administrators order by user_id",
+    ).then(result => result.rows.map(row => row.user_id));
+
+    assert.deepEqual(await administrators(), [admin]);
+    await db.query("update auth.app_users set email_verified_at=now() where id=$1", [duplicateEmailUser]);
+    assert.deepEqual(await administrators(), [admin, duplicateEmailUser]);
+    assert.equal((await db.query("select 1 from public.app_administrator_invitations")).rows.length, 0);
+
+    await db.query("delete from public.app_administrators where user_id=$1", [admin]);
+    await db.query("update auth.app_users set email_verified_at=now() where id=$1", [admin]);
+    assert.deepEqual(await administrators(), [duplicateEmailUser]);
+  } finally {
+    await db.close();
+  }
+});
