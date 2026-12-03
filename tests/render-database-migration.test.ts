@@ -167,7 +167,7 @@ test("Render target migrations retain auth, saved work, billing and preparation 
 test("calculation test access requires a verified invited email and is revocable", async () => {
   const db = new PGlite();
   try {
-    for (const name of ["001_render_auth.sql", "002_render_core.sql", "003_render_functions.sql", "007_calculation_test_access.sql"]) {
+    for (const name of ["001_render_auth.sql", "002_render_core.sql", "003_render_functions.sql", "007_calculation_test_access.sql", "009_administrator_calculation_access.sql"]) {
       await db.exec(await readFile(new URL(`../database/migrations/${name}`, import.meta.url), "utf8"));
     }
     await db.query(
@@ -190,6 +190,15 @@ test("calculation test access requires a verified invited email and is revocable
 
     await db.query("insert into public.subscriptions(user_id,status,paid_until) values($1,'active',now()+interval '1 day')", [admin]);
     assert.equal(await canWrite(admin), true);
+    await db.query("update public.subscriptions set paid_until=now()-interval '1 day' where user_id=$1", [admin]);
+    await db.query("insert into public.app_administrators(user_id) values($1),($2)", [admin, duplicateEmailUser]);
+    assert.equal(await canWrite(admin), false);
+
+    await db.query("update public.app_administrators set calculation_access=true where user_id=$1", [admin]);
+    assert.equal(await canWrite(admin), true);
+    assert.equal(await canWrite(duplicateEmailUser), false);
+    await db.query("update auth.app_users set email_verified_at=null where id=$1", [admin]);
+    assert.equal(await canWrite(admin), false);
   } finally {
     await db.close();
   }
