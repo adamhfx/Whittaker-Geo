@@ -33,6 +33,8 @@ The branch does not use the old Cloudflare automatic deploy workflow or legacy e
 
 The private workbook, manifests, and numerical approval records stay outside Git. See [model runtime and review](MODEL_RUNTIME.md) for the release process, including the previously accepted Excel parity limitation. The registration script uses the destination `DATABASE_URL`, verifies the workbook checksum, and registers an immutable candidate. A deployment does not approve a workbook release or advance the active model.
 
+After applying migration `009`, grant the verified owner calculation access by setting `public.app_administrators.calculation_access` to `true` on their existing administrator account. Use the account UUID in the destination database. The grant lasts while that verified account holds the administrator role and does not create a billing subscription.
+
 Stripe retains its existing customer and event IDs. Before enabling checkout, verify webhook signatures, review the tested CAD prices, and test checkout, cancellation, expiry, and post-expiry downloads. Production Stripe events use `https://whittakergeo.com/api/billing/webhook`.
 
 ## References
