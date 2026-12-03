@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { parsePageRoute, routeHref, type AppRoute } from "@/lib/routes";
 import { safeReturnPath } from "@/lib/auth-helpers";
+import { subscriptionDisplayStatus, type SubscriptionSummary } from "@/lib/billing-helpers";
 import AccountSettings from "./AccountSettings";
 import LoadingSpinner from "./LoadingSpinner";
 import { HelpDialog } from "./HelpDialog";
@@ -53,12 +54,7 @@ type Workspace = {
   canWrite: boolean;
   billingEnabled: boolean;
   savedRunsEnabled: boolean;
-  subscription: {
-    status: string;
-    paid_until: string | null;
-    cancel_at_period_end: boolean;
-    interval?: string | null;
-  } | null;
+  subscription: SubscriptionSummary | null;
   calculations: Calculation[];
   calculators: CatalogItem[];
 };
@@ -265,6 +261,9 @@ export default function App({ preview = false }: { preview?: boolean }) {
     };
   }, [selectedRun?.id, selectedRun && ["queued", "running"].includes(selectedRun.status), request]);
   const editable = preview || !!workspace?.canWrite;
+  const subscription = workspace?.subscription ?? null;
+  const subscriptionStatus = subscriptionDisplayStatus(subscription);
+  const hasCurrentPaidPeriod = subscriptionStatus === "Active" || subscriptionStatus === "Past due";
   const catalog: CatalogItem[] = preview
     ? [
         {
@@ -1219,21 +1218,15 @@ export default function App({ preview = false }: { preview?: boolean }) {
                 All current and future calculators, saved scenarios, and
                 editable result exports.
               </p>
-              {workspace?.subscription && (
-                <div className="notice">
-                  {workspace.subscription.interval === "complimentary"
-                    ? "Complimentary access · No payment required"
-                    : `Status: ${workspace.subscription.status}`}
-                  {workspace.subscription.paid_until &&
-                  workspace.subscription.interval !== "complimentary"
-                    ? " · Paid through " +
-                      when(workspace.subscription.paid_until)
-                    : ""}
-                  {workspace.subscription.cancel_at_period_end
-                    ? " · Cancels at the end of this period"
-                    : ""}
-                </div>
-              )}
+              <div className="notice">
+                {subscriptionStatus}
+                {subscription?.paid_until && hasCurrentPaidPeriod && ` · Paid through ${when(subscription.paid_until)}`}
+                {subscription?.paid_until && subscriptionStatus === "Expired" && ` · Ended ${when(subscription.paid_until)}`}
+                {hasCurrentPaidPeriod && subscription?.cancel_at_period_end && " · Cancels at the end of this period"}
+                {subscriptionStatus === "Complimentary access" && " · No payment required"}
+                {workspace?.canWrite && !hasCurrentPaidPeriod && subscriptionStatus !== "Complimentary access" &&
+                  <div>Calculation access is included for your account.</div>}
+              </div>
               <div className="billing-grid">
                 {(["month", "year"] as const).map((interval) => (
                   <div className={`card plan${interval === "year" ? " plan-annual" : ""}`} key={interval}>
