@@ -1,12 +1,11 @@
 import { actor, failure, ok } from "../_route";
 import { DISPLAY_PRICES, billingEnabled } from "@/lib/billing";
-import { paidAccess } from "@/lib/validation";
 import { isAdministrator } from "@/lib/admin";
 import { savedRunsEnabled } from "@/lib/saved-runs";
 export async function GET(request: Request) {
   try {
     const { user, db } = await actor(request);
-    const [{ rows: subscriptions }, { rows: calculators }, { rows: calculations }, isAdmin] =
+    const [{ rows: subscriptions }, { rows: calculators }, { rows: calculations }, { rows: access }, isAdmin] =
       await Promise.all([
         db.query<{ status: string; paid_until: Date | null; interval: string | null; cancel_at_period_end: boolean }>(
           "select status, paid_until, interval, cancel_at_period_end from public.subscriptions where user_id = $1",
@@ -14,6 +13,7 @@ export async function GET(request: Request) {
         ),
         db.query("select id, name, description, current_version from public.calculators order by name"),
         db.query("select * from public.calculations where user_id = $1 order by updated_at desc", [user.id]),
+        db.query<{ allowed: boolean }>("select public.has_paid_access($1) as allowed", [user.id]),
         isAdministrator(db, user),
       ]);
     const sub = subscriptions[0];
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
         avatarUrl: user.avatarUrl?.startsWith("https://") ? user.avatarUrl : null,
       },
       subscription,
-      canWrite: paidAccess(subscription),
+      canWrite: access[0].allowed,
       calculators,
       calculations,
       billingEnabled: billingEnabled(),

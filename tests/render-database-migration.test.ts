@@ -163,3 +163,34 @@ test("Render target migrations retain auth, saved work, billing and preparation 
     await db.close();
   }
 });
+
+test("calculation test access requires a verified invited email and is revocable", async () => {
+  const db = new PGlite();
+  try {
+    for (const name of ["001_render_auth.sql", "002_render_core.sql", "003_render_functions.sql", "007_calculation_test_access.sql"]) {
+      await db.exec(await readFile(new URL(`../database/migrations/${name}`, import.meta.url), "utf8"));
+    }
+    await db.query(
+      `insert into auth.app_users (id, email, email_normalized, email_verified_at)
+       values ($1,'tester@example.test','tester@example.test',null),
+              ($2,'other@example.test','other@example.test',now())`,
+      [admin, duplicateEmailUser],
+    );
+    await db.exec("insert into public.calculation_test_access values ('tester@example.test')");
+    const canWrite = async (id: string) => (await db.query<{ allowed: boolean }>(
+      "select public.has_paid_access($1) as allowed", [id],
+    )).rows[0].allowed;
+
+    assert.equal(await canWrite(admin), false);
+    await db.query("update auth.app_users set email_verified_at=now() where id=$1", [admin]);
+    assert.equal(await canWrite(admin), true);
+    assert.equal(await canWrite(duplicateEmailUser), false);
+    await db.exec("delete from public.calculation_test_access where email_normalized='tester@example.test'");
+    assert.equal(await canWrite(admin), false);
+
+    await db.query("insert into public.subscriptions(user_id,status,paid_until) values($1,'active',now()+interval '1 day')", [admin]);
+    assert.equal(await canWrite(admin), true);
+  } finally {
+    await db.close();
+  }
+});
