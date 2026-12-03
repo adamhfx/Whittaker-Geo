@@ -26,6 +26,38 @@ export function safeSubscriptionStatus(status: string) {
     ? status
     : "none";
 }
+
+export type SubscriptionSummary = {
+  status: string;
+  paid_until: string | null;
+  cancel_at_period_end: boolean;
+  interval: string | null;
+  has_billing_subscription: boolean;
+};
+
+export function subscriptionDisplayStatus(subscription: SubscriptionSummary | null, now = Date.now()) {
+  if (!subscription) return "No active subscription";
+
+  const { status, paid_until, interval, has_billing_subscription } = subscription;
+  if (status === "active" || status === "past_due") {
+    const paidThrough = paid_until ? Date.parse(paid_until) : NaN;
+    if (!Number.isFinite(paidThrough)) return "No active subscription";
+    if (paidThrough <= now) return "Expired";
+    if (!has_billing_subscription || interval === "complimentary") return "Complimentary access";
+    return status === "active" ? "Active" : "Past due";
+  }
+
+  if (!has_billing_subscription) return "No active subscription";
+  switch (status) {
+    case "trialing": return "Trial";
+    case "canceled": return "Canceled";
+    case "unpaid": return "Unpaid";
+    case "incomplete": return "Incomplete";
+    case "incomplete_expired": return "Expired";
+    case "paused": return "Paused";
+    default: return "No active subscription";
+  }
+}
 export function isLiveSubscriptionStatus(status: string) {
   return [
     "active",
