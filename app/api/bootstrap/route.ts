@@ -1,5 +1,6 @@
 import { actor, failure, ok } from "../_route";
 import { DISPLAY_PRICES, billingEnabled } from "@/lib/billing";
+import type { SubscriptionSummary } from "@/lib/billing-helpers";
 import { isAdministrator } from "@/lib/admin";
 import { savedRunsEnabled } from "@/lib/saved-runs";
 export async function GET(request: Request) {
@@ -7,8 +8,10 @@ export async function GET(request: Request) {
     const { user, db } = await actor(request);
     const [{ rows: subscriptions }, { rows: calculators }, { rows: calculations }, { rows: access }, isAdmin] =
       await Promise.all([
-        db.query<{ status: string; paid_until: Date | null; interval: string | null; cancel_at_period_end: boolean }>(
-          "select status, paid_until, interval, cancel_at_period_end from public.subscriptions where user_id = $1",
+        db.query<Omit<SubscriptionSummary, "paid_until"> & { paid_until: Date | null }>(
+          `select status, paid_until, interval, cancel_at_period_end,
+                  stripe_subscription_id is not null as has_billing_subscription
+           from public.subscriptions where user_id = $1`,
           [user.id],
         ),
         db.query("select id, name, description, current_version from public.calculators order by name"),
