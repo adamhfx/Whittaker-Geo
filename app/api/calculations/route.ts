@@ -3,15 +3,15 @@ import {
   actor,
   ApiError,
   body,
-  dbError,
   failure,
   manifestFor,
   ok,
   validateInputs,
 } from "../_route";
+import { saveCalculation } from "@/lib/server";
 export async function POST(request: Request) {
   try {
-    const { user, db } = await actor(request);
+    const { user } = await actor(request);
     const b = await body(request);
     if (
       typeof b?.name !== "string" ||
@@ -33,16 +33,15 @@ export async function POST(request: Request) {
       );
     const v = validateInputs(b.inputs, manifest, false);
     if (v.length) throw new Error("bad");
-    const { data, error } = await db.rpc("save_calculation", {
-      p_user: user.id,
-      p_id: crypto.randomUUID(),
-      p_calculator: b.calculatorId,
-      p_version: manifest.version,
-      p_name: b.name,
-      p_inputs: b.inputs,
+    const calculation = await saveCalculation({
+      userId: user.id,
+      id: crypto.randomUUID(),
+      calculatorId: b.calculatorId,
+      version: manifest.version,
+      name: b.name,
+      inputs: b.inputs,
     });
-    if (error) dbError(error.message);
-    return ok({ calculation: data }, 201);
+    return ok({ calculation }, 201);
   } catch (e) {
     return failure(e);
   }

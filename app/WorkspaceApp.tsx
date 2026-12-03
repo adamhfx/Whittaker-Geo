@@ -29,7 +29,6 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { browserClient } from "@/lib/browser";
 import { initialInputs, validateInputs } from "@/lib/validation";
 import type {
   Calculation,
@@ -151,8 +150,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
   }
   function signOut() {
     return perform(async () => {
-      const { error } = await browserClient().auth.signOut();
-      if (error) throw error;
+      await request("/api/auth/signout", { method: "POST" });
       try { for (const key of Object.keys(sessionStorage)) if (key.startsWith("geoflow-draft:")) sessionStorage.removeItem(key); } catch {}
       setWorkspace(null);
       setSelectedPlan(null);
@@ -229,22 +227,12 @@ export default function App({ preview = false }: { preview?: boolean }) {
   }, [preview, request]);
   useEffect(() => {
     if (preview) return;
-    // The public landing page also works before sign-in is configured.
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-      setLoading(false);
-      return;
-    }
     refresh();
-    const { data } = browserClient().auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") {
-        setWorkspace(null);
-        setViewState("overview");
-        setEntry("sales");
-      }
-      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED")
-        setTimeout(() => void refresh(), 0);
-    });
-    return () => data.subscription.unsubscribe();
+    function refreshWhenVisible() {
+      if (document.visibilityState === "visible") void refresh();
+    }
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => document.removeEventListener("visibilitychange", refreshWhenVisible);
   }, [preview, refresh]);
   useEffect(() => {
     if (!selectedRun || !["queued", "running"].includes(selectedRun.status))
@@ -1430,10 +1418,22 @@ function Auth({
   returnTo: string;
 }) {
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("error"))
-      setError(
-        "This sign-in link is invalid or expired. Request a new link below.",
-      );
+    const code = new URLSearchParams(window.location.search).get("error");
+    if (!code) return;
+    if (code === "verify_google_email") {
+      setStatus("Check your inbox to verify your email address and finish signing in.");
+      return;
+    }
+    const messages: Record<string, string> = {
+      oauth_failed: "Google sign-in did not finish. Please try again.",
+      oauth_state: "Your Google sign-in attempt expired. Please try again.",
+      oauth_unavailable: "Google sign-in is temporarily unavailable. Try an email link or try again later.",
+      account_ambiguous: "We couldn’t match your account safely. Contact support for help accessing your saved calculations.",
+      account_unavailable: "This account can’t sign in right now. Contact support for help accessing your saved calculations.",
+      email_unavailable: "We couldn’t send a sign-in link. Try Google or try again later.",
+      auth_unavailable: "Sign-in is temporarily unavailable. Please try again later.",
+    };
+    setError(Object.hasOwn(messages, code) ? messages[code] : "This sign-in link is invalid or expired. Request a new link below.");
   }, []);
   const [email, setEmail] = useState(""),
     [status, setStatus] = useState(""),
@@ -1443,33 +1443,30 @@ function Auth({
     setBusy(true);
     setError("");
     try {
-      const auth = browserClient().auth;
-      const callback = new URL("/auth/callback", window.location.origin);
-      document.cookie = `geoflow-return-path=${encodeURIComponent(safeReturnPath(returnTo))}; Path=/; Max-Age=600; SameSite=Lax${window.location.protocol === "https:" ? "; Secure" : ""}`;
+      const next = safeReturnPath(returnTo);
       try {
-        sessionStorage.setItem("geoflow-return-to", safeReturnPath(returnTo));
+        sessionStorage.setItem("geoflow-return-to", next);
         if (plan) sessionStorage.setItem("geoflow-selected-plan", plan);
         else sessionStorage.removeItem("geoflow-selected-plan");
       } catch {
         /* Sign-in still works when optional storage is unavailable. */
       }
-      const result =
-        provider === "google"
-          ? await auth.signInWithOAuth({
-              provider: "google",
-              options: {
-                redirectTo: callback.toString(),
-              },
-            })
-          : await auth.signInWithOtp({
-              email,
-              options: {
-                emailRedirectTo: callback.toString(),
-              },
-            });
-      if (result.error) throw result.error;
-      if (provider === "email")
-        setStatus("Check your inbox for your secure sign-in link.");
+      if (provider === "google") {
+        window.location.assign("/auth/google?" + new URLSearchParams({ next }));
+        return;
+      }
+      const response = await fetch("/api/auth/email/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, returnTo: next }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error === "invalid_email"
+          ? "Enter a valid email address."
+          : "We couldn’t send a sign-in link. Please try again.");
+      }
+      setStatus("Check your inbox for your secure sign-in link.");
     } catch (e) {
       setError((e as Error).message);
     } finally {

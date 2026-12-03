@@ -1,7 +1,7 @@
 """Authenticated HTTP entrypoint for stateless transient spreadsheet previews.
 
 Each request reloads a fresh approval record and immutable private template from
-Supabase, verifies the workbook checksum, recalculates it in a temporary
+PostgreSQL, verifies the workbook checksum, recalculates it in a temporary
 LibreOffice profile, and returns only explicitly mapped visible output ranges.
 """
 from __future__ import annotations
@@ -18,6 +18,8 @@ import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable
+
+import psycopg
 
 from .model_preview import (
     MAX_OUTPUT_CELLS,
@@ -227,8 +229,7 @@ class PreviewService:
         self,
         *,
         engine_secret: str,
-        supabase_url: str,
-        service_key: str,
+        database_url: str | None = None,
         timeout: float = 60,
         max_concurrency: int = 1,
         limiter: SlidingWindowLimiter | None = None,
@@ -239,12 +240,12 @@ class PreviewService:
         self.secret = engine_secret.encode("utf-8")
         if len(self.secret) < 32:
             raise ValueError("CALC_ENGINE_SECRET must contain at least 32 bytes.")
-        if not supabase_url or not service_key:
-            raise ValueError("Supabase configuration is required.")
+        database_url = database_url or os.environ.get("DATABASE_URL", "")
+        if not database_url and model_loader is load_approved_model:
+            raise ValueError("DATABASE_URL is required.")
         if not 1 <= max_concurrency <= 4 or not 1 <= timeout <= 120:
             raise ValueError("Preview capacity configuration is outside allowed bounds.")
-        self.supabase_url = supabase_url
-        self.service_key = service_key
+        self.database_url = database_url
         self.timeout = timeout
         self.limiter = limiter or SlidingWindowLimiter()
         self.model_loader = model_loader
@@ -274,8 +275,7 @@ class PreviewService:
                         calculator_id,
                         version,
                         template,
-                        supabase_url=self.supabase_url,
-                        service_key=self.service_key,
+                        database_url=self.database_url,
                     )
                     result = self.evaluator(
                         template,
@@ -322,7 +322,7 @@ class PreviewService:
         if not self._capacity.acquire(blocking=False):
             raise LiveError(503, 'ENGINE_BUSY')
         try:
-            store = (self.preparation_store_factory or PreparationStore)(self.supabase_url, self.service_key)
+            store = (self.preparation_store_factory or PreparationStore)(self.database_url)
             def validate_candidate(value, calculator_id, version, manifest):
                 try: return _validate_result(value, calculator_id, version, manifest)
                 except LiveError: raise PreparationError('The recalculated outputs contain missing, undefined or unsupported values. Review the source defaults and current scenario before retrying.') from None
@@ -333,7 +333,7 @@ class PreviewService:
             raise LiveError(422, 'CANDIDATE_INVALID') from None
         except PreviewError as error:
             raise LiveError(422, error.code, reason=error.reason) from None
-        except (PreparationStoreError, __import__('requests').RequestException):
+        except (PreparationStoreError, psycopg.Error):
             raise LiveError(503, 'PREPARATION_UNAVAILABLE') from None
         except LiveError:
             raise
@@ -425,8 +425,7 @@ class PreviewRequestHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     secret = os.environ.get("CALC_ENGINE_SECRET", "")
-    url = os.environ.get("SUPABASE_URL", "")
-    service_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+    database_url = os.environ.get("DATABASE_URL", "")
     try:
         timeout = float(os.environ.get("LIVE_EVALUATION_TIMEOUT_SECONDS", "60"))
         concurrency = int(os.environ.get("LIVE_MAX_CONCURRENCY", "1"))
@@ -442,8 +441,7 @@ def main() -> None:
         service = PreviewService(
             evaluator=evaluator,
             engine_secret=secret,
-            supabase_url=url,
-            service_key=service_key,
+            database_url=database_url,
             timeout=timeout,
             max_concurrency=concurrency,
         )

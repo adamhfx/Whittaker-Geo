@@ -11,21 +11,22 @@ from datetime import date, datetime, time as datetime_time
 import hashlib
 import json
 import math
+import os
 import re
 import tempfile
 import time
 from pathlib import Path
-from urllib.parse import quote
 from typing import Any
 
 import openpyxl
-import requests
+import psycopg
 import xlsxwriter
 from openpyxl.utils.cell import range_boundaries
 from openpyxl.utils.cell import coordinate_to_tuple
 from xlsxwriter.utility import xl_range_abs, xl_rowcol_to_cell
 
 from .engine import ModelError, recalculate, validate_inputs
+from .private_storage import PrivateStorageError, get_private_file
 
 MAX_TEMPLATE_BYTES = 20 * 1024 * 1024
 MAX_OUTPUT_CELLS = 15_000
@@ -49,14 +50,6 @@ class PreviewError(Exception):
         super().__init__(code)
         self.code = code
         self.reason = reason if reason == "IRR_UNDEFINED" else None
-
-
-def _supabase_headers(service_key: str) -> dict[str, str]:
-    headers = {"apikey": service_key, "Accept": "application/json"}
-    # New Supabase secret keys are API keys, not JWT bearer tokens.
-    if not service_key.startswith("sb_secret_"):
-        headers["Authorization"] = f"Bearer {service_key}"
-    return headers
 
 
 def _validate_identity(calculator_id: Any, version: Any) -> tuple[str, str]:
@@ -96,67 +89,43 @@ def load_approved_model(
     version: str,
     template_path: Path,
     *,
-    supabase_url: str,
-    service_key: str,
+    database_url: str | None = None,
 ) -> dict[str, Any]:
     """Fetch a fresh approval record and its private immutable template."""
     calculator_id, version = _validate_identity(calculator_id, version)
-    if not supabase_url or not service_key:
+    database_url = database_url or os.environ.get("DATABASE_URL", "")
+    if not database_url:
         raise PreviewError("ENGINE_NOT_CONFIGURED")
-    base = supabase_url.rstrip("/")
-    headers = _supabase_headers(service_key)
     try:
-        response = requests.get(
-            f"{base}/rest/v1/calculator_versions",
-            params={
-                "select": "manifest,template_path,template_sha256,approved",
-                "calculator_id": f"eq.{calculator_id}",
-                "version": f"eq.{version}",
-                "limit": "2",
-            },
-            headers=headers,
-            timeout=(5, 15),
-        )
-        response.raise_for_status()
-        rows = response.json()
-    except (requests.RequestException, ValueError):
-        raise PreviewError("MODEL_UNAVAILABLE") from None
-    if not isinstance(rows, list) or len(rows) != 1:
-        raise PreviewError("MODEL_UNAVAILABLE")
-    row = rows[0]
-    manifest = _validate_manifest_record(row, calculator_id, version)
-
-    storage_path = row["template_path"]
-    encoded_path = quote(storage_path, safe="/")
-    try:
-        with requests.get(
-            f"{base}/storage/v1/object/authenticated/model-templates/{encoded_path}",
-            headers=headers,
-            stream=True,
-            timeout=(5, 30),
-        ) as download:
-            download.raise_for_status()
-            content_length = download.headers.get("Content-Length")
-            if content_length and int(content_length) > MAX_TEMPLATE_BYTES:
+        with psycopg.connect(database_url) as conn:
+            rows = conn.execute(
+                """select manifest, template_path, template_sha256, approved
+                     from public.calculator_versions
+                    where calculator_id=%s and version=%s limit 2""",
+                (calculator_id, version),
+            ).fetchall()
+            if len(rows) != 1:
                 raise PreviewError("MODEL_UNAVAILABLE")
-            total = 0
-            template_path.parent.mkdir(parents=True, exist_ok=True)
-            with template_path.open("wb") as target:
-                for chunk in download.iter_content(64 * 1024):
-                    if not chunk:
-                        continue
-                    total += len(chunk)
-                    if total > MAX_TEMPLATE_BYTES:
-                        raise PreviewError("MODEL_UNAVAILABLE")
-                    target.write(chunk)
+            row = dict(zip(("manifest", "template_path", "template_sha256", "approved"), rows[0]))
+            manifest = _validate_manifest_record(row, calculator_id, version)
+            stored = get_private_file(conn, "model-templates", row["template_path"])
     except PreviewError:
         raise
-    except (requests.RequestException, OSError, ValueError):
+    except (psycopg.Error, PrivateStorageError, OSError, ValueError):
         raise PreviewError("MODEL_UNAVAILABLE") from None
-
-    digest = hashlib.sha256(template_path.read_bytes()).hexdigest()
-    if digest != row["template_sha256"].lower() or digest != manifest["runtimeSha256"].lower():
+    if stored is None:
         raise PreviewError("MODEL_UNAVAILABLE")
+    bytes = stored["body"]
+    digest = hashlib.sha256(bytes).hexdigest()
+    if (
+        len(bytes) > MAX_TEMPLATE_BYTES
+        or stored["sha256"] != row["template_sha256"].lower()
+        or digest != row["template_sha256"].lower()
+        or digest != manifest["runtimeSha256"].lower()
+    ):
+        raise PreviewError("MODEL_UNAVAILABLE")
+    template_path.parent.mkdir(parents=True, exist_ok=True)
+    template_path.write_bytes(bytes)
     return manifest
 
 

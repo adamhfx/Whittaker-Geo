@@ -1,0 +1,56 @@
+name: Validate Render application
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 55447:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+      - name: Verify account continuity and private downloads
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:55447/postgres
+          APP_URL: http://127.0.0.1:3048
+          AUTH_SESSION_SECRET: test-only-local-integration-secret
+          GOOGLE_CLIENT_ID: local-test-only.apps.googleusercontent.com
+          GOOGLE_CLIENT_SECRET: local-test-only
+        run: |
+          set -euo pipefail
+          for migration in database/migrations/*.sql; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3048 > "$RUNNER_TEMP/render-app.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$web_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 10 --retry-connrefused http://127.0.0.1:3048/api/health
+          node tests/integration-service.mjs

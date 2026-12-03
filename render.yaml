@@ -1,22 +1,31 @@
 services:
-  # Legacy Render web app retained for reference; Cloudflare serves the frontend.
   - type: web
-    name: geoflow-lab-web
+    name: whittaker-geo-web
     runtime: node
+    plan: free
+    autoDeployTrigger: off
     buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
     startCommand: pnpm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
-        value: 22
+        value: 24
       - key: APP_URL
         sync: false
-      - key: NEXT_PUBLIC_SUPABASE_URL
+      - key: DATABASE_URL
         sync: false
-      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+      - key: AUTH_SESSION_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
         sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
+      - key: GOOGLE_CLIENT_SECRET
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: AUTH_EMAIL_FROM
+        value: Whittaker Geo <signin@auth.whittakergeo.com>
+      - key: AUTH_BRAND_NAME
+        value: Whittaker Geo
       - key: CALC_ENGINE_URL
         sync: false
       - key: CALC_ENGINE_SECRET
@@ -31,30 +40,20 @@ services:
         sync: false
       - key: BILLING_ENABLED
         value: "false"
-  - type: worker
-    name: whittaker-geo-saved-calculations
-    runtime: docker
-    dockerfilePath: ./worker/Dockerfile
-    dockerCommand: python -m worker.jobs
-    envVars:
-      - key: DATABASE_URL
-        sync: false
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
+      - key: SAVED_RUNS_ENABLED
+        value: "true"
 
-  # Separate HTTP service for transient live edits; saved runs keep their worker.
+  # Both live calculations and saved exports run here on demand.
   - type: web
-    name: whittaker-geo-live-calculations
+    name: whittaker-geo-calculation-engine
     runtime: docker
+    plan: free
+    autoDeployTrigger: off
     dockerfilePath: ./worker/Dockerfile
     dockerCommand: python -m worker.live
     healthCheckPath: /health
     envVars:
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
+      - key: DATABASE_URL
         sync: false
       - key: CALC_ENGINE_SECRET
         sync: false

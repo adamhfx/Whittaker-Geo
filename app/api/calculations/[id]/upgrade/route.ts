@@ -27,53 +27,39 @@ export async function POST(
 
     const repository: ModelUpgradeRepository = {
       async findOwnedCalculation(id, userId) {
-        const { data, error } = await db
-          .from("calculations")
-          .select("*")
-          .eq("id", id)
-          .eq("user_id", userId)
-          .maybeSingle();
-        if (error) dbError(error.message);
-        return data as OwnedCalculation | null;
+        const { rows } = await db.query<OwnedCalculation>(
+          "select * from public.calculations where id = $1 and user_id = $2",
+          [id, userId],
+        );
+        return rows[0] ?? null;
       },
       async loadModel(calculatorId, version) {
-        const [calculator, model] = await Promise.all([
-          db
-            .from("calculators")
-            .select("current_version")
-            .eq("id", calculatorId)
-            .maybeSingle(),
-          db
-            .from("calculator_versions")
-            .select("manifest,approved")
-            .eq("calculator_id", calculatorId)
-            .eq("version", version)
-            .maybeSingle(),
-        ]);
-        if (calculator.error) dbError(calculator.error.message);
-        if (model.error) dbError(model.error.message);
-        if (!calculator.data || !model.data) return null;
+        const { rows: [model] } = await db.query<{
+          manifest: Manifest; approved: boolean; current_version: string | null;
+        }>(
+          `select v.manifest, v.approved, c.current_version from public.calculator_versions v
+           join public.calculators c on c.id = v.calculator_id where c.id = $1 and v.version = $2`,
+          [calculatorId, version],
+        );
+        if (!model) return null;
         return {
-          manifest: model.data.manifest as Manifest,
-          approved: model.data.approved === true,
-          currentVersion: calculator.data.current_version as string | null,
+          manifest: model.manifest,
+          approved: model.approved,
+          currentVersion: model.current_version,
         };
       },
       async saveCalculation(args) {
-        const { data, error } = await db.rpc("save_calculation", {
-          p_user: args.userId,
-          p_id: args.id,
-          p_calculator: args.calculatorId,
-          p_version: args.version,
-          p_name: args.name,
-          p_inputs: args.inputs,
-        });
-        if (error) {
-          if (error.code === "23505") throw new DuplicateCalculationIdError();
-          dbError(error.message);
+        try {
+          const { rows } = await db.query<OwnedCalculation>(
+            "select * from public.save_calculation($1, $2, $3, $4, $5, $6)",
+            [args.userId, args.id, args.calculatorId, args.version, args.name, args.inputs],
+          );
+          if (!rows[0]) throw new Error("Calculation copy was not returned.");
+          return rows[0];
+        } catch (error) {
+          if ((error as { code?: string })?.code === "23505") throw new DuplicateCalculationIdError();
+          dbError(error instanceof Error ? error.message : "");
         }
-        if (!data) throw new Error("Calculation copy was not returned.");
-        return data as OwnedCalculation;
       },
     };
 

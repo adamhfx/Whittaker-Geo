@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { adminActor } from "@/lib/admin";
 import { body, ApiError, failure, ok } from "../../../_route";
+import { getPrivateFile, headPrivateFile } from "@/lib/private-storage";
 import {
   preparationRecord,
   preparationView,
@@ -41,10 +42,29 @@ const action = z.discriminatedUnion("action", [
 export async function GET(request: Request, context: Context) {
   try {
     const { db } = await adminActor(request);
-    return ok({ review: await preparationView(db, (await context.params).id) });
+    const { id } = await context.params;
+    if (new URL(request.url).searchParams.get("file") !== "1")
+      return ok({ review: await preparationView(db, id) });
+    const { job } = await preparationRecord(db, id);
+    const path = reviewExportPath(job, id);
+    const file = await getPrivateFile("calculation-exports", path);
+    if (!file) throw new ApiError(503, "The review workbook is temporarily unavailable.");
+    return new Response(new Uint8Array(file.bytes), {
+      headers: {
+        "Cache-Control": "private, no-store",
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": 'attachment; filename="model-review-results.xlsx"',
+      },
+    });
   } catch (error) {
     return failure(error);
   }
+}
+
+function reviewExportPath(job: { export_path: string | null; candidate_version: string } | undefined, id: string) {
+  if (!job?.export_path?.startsWith(`model-reviews/${id}/${job.candidate_version}/`))
+    throw new ApiError(409, "Finish export validation before downloading this workbook.");
+  return job.export_path;
 }
 
 export async function PATCH(request: Request, context: Context) {
@@ -58,13 +78,13 @@ export async function PATCH(request: Request, context: Context) {
     if (!value.success)
       throw new ApiError(400, "Choose a valid mapping revision.");
     await preparationRecord(db, id);
-    const { error } = await db.rpc("revise_model_preparation", {
-      p_upload: id,
-      p_actor: user.id,
-      p_revision: value.data.revision,
-      p_mapping: value.data.mapping,
-    });
-    if (error) preparationConflict(error);
+    try {
+      await db.query("select public.revise_model_preparation($1, $2, $3, $4)", [
+        id, user.id, value.data.revision, value.data.mapping,
+      ]);
+    } catch (error) {
+      preparationConflict(error instanceof Error ? error : null);
+    }
     return ok({ review: await preparationView(db, id) });
   } catch (error) {
     return failure(error);
@@ -93,38 +113,20 @@ export async function POST(request: Request, context: Context) {
       });
     const { job } = await preparationRecord(db, id);
     if (value.action === "export") {
-      if (
-        !job?.export_path ||
-        !job.export_path.startsWith(
-          `model-reviews/${id}/${job.candidate_version}/`,
-        )
-      )
-        throw new ApiError(
-          409,
-          "Finish export validation before downloading this workbook.",
-        );
-      const { data, error } = await db.storage
-        .from("calculation-exports")
-        .createSignedUrl(job.export_path, 120, {
-          download: "model-review-results.xlsx",
-        });
-      if (error || !data?.signedUrl)
+      if (!(await headPrivateFile("calculation-exports", reviewExportPath(job, id))))
         throw new ApiError(
           503,
           "The review workbook is temporarily unavailable.",
         );
-      return ok({ url: data.signedUrl });
+      return ok({ url: `/api/admin/model-uploads/${id}?file=1` });
     }
-    const { error } = await db.rpc("approve_model_preparation", {
-      p_upload: id,
-      p_actor: user.id,
-      p_revision: value.revision,
-      p_review_hash: value.reviewHash,
-      p_expected_base: value.expectedBase,
-      p_acknowledged: value.acknowledged,
-      p_notes: value.notes,
-    });
-    if (error) preparationConflict(error);
+    try {
+      await db.query("select public.approve_model_preparation($1, $2, $3, $4, $5, $6, $7)", [
+        id, user.id, value.revision, value.reviewHash, value.expectedBase, value.acknowledged, value.notes,
+      ]);
+    } catch (error) {
+      preparationConflict(error instanceof Error ? error : null);
+    }
     return ok({ review: await preparationView(db, id) });
   } catch (error) {
     return failure(error);

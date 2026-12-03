@@ -1,48 +1,35 @@
 import { actor, failure, ok } from "../_route";
 import { DISPLAY_PRICES, billingEnabled } from "@/lib/billing";
-import { paidAccess } from "@/lib/validation";
 import { isAdministrator } from "@/lib/admin";
 import { savedRunsEnabled } from "@/lib/saved-runs";
 export async function GET(request: Request) {
   try {
     const { user, db } = await actor(request);
-    const [{ data: sub }, { data: calculators }, { data: calculations }] =
+    const [{ rows: subscriptions }, { rows: calculators }, { rows: calculations }, { rows: access }, isAdmin] =
       await Promise.all([
-        db
-          .from("subscriptions")
-          .select("status,paid_until,interval,cancel_at_period_end")
-          .eq("user_id", user.id)
-          .maybeSingle(),
-        db
-          .from("calculators")
-          .select("id,name,description,current_version")
-          .order("name"),
-        db
-          .from("calculations")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("updated_at", { ascending: false }),
+        db.query<{ status: string; paid_until: Date | null; interval: string | null; cancel_at_period_end: boolean }>(
+          "select status, paid_until, interval, cancel_at_period_end from public.subscriptions where user_id = $1",
+          [user.id],
+        ),
+        db.query("select id, name, description, current_version from public.calculators order by name"),
+        db.query("select * from public.calculations where user_id = $1 order by updated_at desc", [user.id]),
+        db.query<{ allowed: boolean }>("select public.has_paid_access($1) as allowed", [user.id]),
+        isAdministrator(db, user),
       ]);
-    const subscription = sub ?? null;
+    const sub = subscriptions[0];
+    const subscription = sub ? { ...sub, paid_until: sub.paid_until?.toISOString() ?? null } : null;
     return ok({
       user: {
         id: user.id,
         email: user.email,
-        isAdmin: await isAdministrator(db, user),
-        name:
-          typeof user.user_metadata?.full_name === "string"
-            ? user.user_metadata.full_name
-            : null,
-        avatarUrl:
-          typeof user.user_metadata?.avatar_url === "string" &&
-          /^https:\/\//.test(user.user_metadata.avatar_url)
-            ? user.user_metadata.avatar_url
-            : null,
+        isAdmin,
+        name: user.name,
+        avatarUrl: user.avatarUrl?.startsWith("https://") ? user.avatarUrl : null,
       },
       subscription,
-      canWrite: paidAccess(subscription),
-      calculators: calculators ?? [],
-      calculations: calculations ?? [],
+      canWrite: access[0].allowed,
+      calculators,
+      calculations,
       billingEnabled: billingEnabled(),
       savedRunsEnabled: savedRunsEnabled(),
       prices: DISPLAY_PRICES,

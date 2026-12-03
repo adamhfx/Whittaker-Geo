@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { actor, dbError, failure, ok, owned } from "../../../_route";
+import { actor, failure, ok, owned } from "../../../_route";
+import { saveCalculation } from "@/lib/server";
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -7,16 +8,15 @@ export async function POST(
   try {
     const { user, db } = await actor(request);
     const c = await owned(db, "calculations", (await params).id, user.id);
-    const { data, error } = await db.rpc("save_calculation", {
-      p_user: user.id,
-      p_id: crypto.randomUUID(),
-      p_calculator: c.calculator_id,
-      p_version: c.calculator_version,
-      p_name: `${c.name} copy`.slice(0, 120),
-      p_inputs: c.inputs,
+    const calculation = await saveCalculation({
+      userId: user.id,
+      id: crypto.randomUUID(),
+      calculatorId: c.calculator_id,
+      version: c.calculator_version,
+      name: `${c.name} copy`.slice(0, 120),
+      inputs: c.inputs,
     });
-    if (error) dbError(error.message);
-    return ok({ calculation: data }, 201);
+    return ok({ calculation }, 201);
   } catch (e) {
     return failure(e);
   }

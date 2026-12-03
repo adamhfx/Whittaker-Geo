@@ -53,8 +53,7 @@ def presentation_manifest():
 
 def fake_loader(calculator_id, version, template_path, **kwargs):
     assert calculator_id == CALCULATOR and version == VERSION
-    assert kwargs["supabase_url"] == "https://supabase.test"
-    assert kwargs["service_key"] == "private-key"
+    assert kwargs["database_url"] == "postgresql://test"
     template_path.write_bytes(b"synthetic template")
     return manifest()
 
@@ -76,8 +75,7 @@ def fake_evaluator(template, model_manifest, inputs, *, timeout, workdir):
 def service(**overrides):
     args = dict(
         engine_secret=SECRET,
-        supabase_url="https://supabase.test",
-        service_key="private-key",
+        database_url="postgresql://test",
         model_loader=fake_loader,
         evaluator=fake_evaluator,
     )

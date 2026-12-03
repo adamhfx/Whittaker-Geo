@@ -8,37 +8,50 @@ import {
 } from "./preparation-engine";
 import type { Manifest } from "./types";
 import { modelGuide } from "./model-guide";
+import type { Pool } from "pg";
 
-export async function preparationRecord(db: any, id: string) {
+type Preparation = {
+  manifest: Manifest | null;
+  state: string;
+  phase: string;
+  revision: number;
+  candidate_version: string;
+  mapping: unknown;
+  mapping_report: unknown;
+  baseline_result: unknown;
+  validations: unknown;
+  scenarios: unknown;
+  scenario_index: number;
+  review_hash: string | null;
+  error: string | null;
+  lease_until: Date | null;
+  runtime_path: string | null;
+  export_path: string | null;
+  approved_at: Date | null;
+  approval_notes: string | null;
+};
+type Upload = { calculator_id: string; base_version: string; file_name: string; notes: string; created_at: Date; status: string; sha256: string };
+type Calculator = { id: string; name: string; current_version: string | null };
+
+export async function preparationRecord(db: Pool, id: string) {
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
   )
     throw new ApiError(404, "Workbook upload not found.");
-  const [{ data: upload, error: uploadError }, { data: job, error: jobError }] =
+  const [{ rows: [upload] }, { rows: [job] }] =
     await Promise.all([
-      db.from("model_uploads").select("*").eq("id", id).maybeSingle(),
-      db
-        .from("model_preparations")
-        .select("*")
-        .eq("upload_id", id)
-        .maybeSingle(),
+      db.query<Upload>("select * from public.model_uploads where id = $1", [id]),
+      db.query<Preparation>("select * from public.model_preparations where upload_id = $1", [id]),
     ]);
-  if (uploadError || jobError)
-    throw new ApiError(
-      503,
-      "Model review is temporarily unavailable. Please retry.",
-    );
   if (!upload) throw new ApiError(404, "Workbook upload not found.");
-  const { data: calculator, error } = await db
-    .from("calculators")
-    .select("id,name,current_version")
-    .eq("id", upload.calculator_id)
-    .single();
-  if (error || !calculator) throw new ApiError(404, "Calculator not found.");
+  const { rows: [calculator] } = await db.query<Calculator>(
+    "select id, name, current_version from public.calculators where id = $1", [upload.calculator_id],
+  );
+  if (!calculator) throw new ApiError(404, "Calculator not found.");
   return { upload, job, calculator };
 }
 
-export async function preparationView(db: any, id: string) {
+export async function preparationView(db: Pool, id: string) {
   const { upload, job, calculator } = await preparationRecord(db, id);
   let baseline = null;
   if (job?.manifest && job.baseline_result) {
@@ -104,17 +117,15 @@ export function preparationConflict(error: { message?: string } | null) {
   );
 }
 
-export async function processPreparation(db: any, id: string, actorId: string) {
+export async function processPreparation(db: Pool, id: string, actorId: string) {
   const { upload } = await preparationRecord(db, id);
   if (upload.status !== "review_required")
     throw new ApiError(409, "This upload has already been reviewed.");
-  const { data: base, error: baseError } = await db
-    .from("calculator_versions")
-    .select("manifest")
-    .eq("calculator_id", upload.calculator_id)
-    .eq("version", upload.base_version)
-    .single();
-  if (baseError || !base?.manifest)
+  const { rows: [base] } = await db.query<{ manifest: Manifest }>(
+    "select manifest from public.calculator_versions where calculator_id = $1 and version = $2",
+    [upload.calculator_id, upload.base_version],
+  );
+  if (!base?.manifest)
     throw new ApiError(409, "The base model is unavailable.");
   // Retain display corrections already in use on the released site. New
   // candidate IDs must not resurrect the original generic workbook notes.
@@ -132,17 +143,19 @@ export async function processPreparation(db: any, id: string, actorId: string) {
         help[item.id] = note ?? null;
     }
   const token = crypto.randomUUID();
-  const { data: claim, error } = await db.rpc("claim_model_preparation", {
-    p_upload: id,
-    p_actor: actorId,
-    p_token: token,
-    p_initial_mapping: Object.keys(help).length ? { help } : {},
-  });
-  if (error)
+  let claim: unknown;
+  try {
+    const { rows } = await db.query<{ claim: unknown }>(
+      "select public.claim_model_preparation($1, $2, $3, $4) as claim",
+      [id, actorId, token, Object.keys(help).length ? { help } : {}],
+    );
+    claim = rows[0].claim;
+  } catch {
     throw new ApiError(
       503,
       "Preparation could not start. Your upload is saved; please retry.",
     );
+  }
   let retry = false;
   if (claim) {
     try {
@@ -159,25 +172,21 @@ export async function processPreparation(db: any, id: string, actorId: string) {
       retry = caught instanceof PreparationEngineError && caught.retryable;
       // A late response may already have published the step. Fenced completion
       // can release only our still-current lease, never a completed/newer step.
-      await db.rpc("finish_model_preparation", {
-        p_upload: id,
-        p_actor: actorId,
-        p_token: token,
-        p_outcome: retry ? "retry" : "failed",
-        p_data: retry
+      await db.query("select public.finish_model_preparation($1, $2, $3, $4, $5)", [
+        id, actorId, token, retry ? "retry" : "failed", retry
           ? {}
           : {
               error:
                 "The calculation service could not validate this candidate. Review the workbook formulas and input defaults, then retry preparation.",
             },
-      });
+      ]);
     }
   }
   return { review: await preparationView(db, id), retry };
 }
 
 export async function reviewInputs(
-  db: any,
+  db: Pool,
   id: string,
   actorId: string,
   version: string,

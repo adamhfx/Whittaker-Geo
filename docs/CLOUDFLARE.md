@@ -1,5 +1,7 @@
 # Cloudflare deployment and development across computers
 
+These procedures describe the legacy Cloudflare deployment. For the new Render and Neon deployment, use [the migration guide](DEPLOYMENT.md).
+
 GitHub is the shared source of truth. Commit and push changes from either
 computer, then pull before continuing on the other computer. Files that are
 only saved locally are not synced by hosting or by GitHub.

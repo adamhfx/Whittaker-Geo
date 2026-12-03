@@ -79,14 +79,3 @@ export function initialInputs(
     ]),
   );
 }
-export function paidAccess(
-  s: { status: string; paid_until: string | null } | null,
-  now = Date.now(),
-): boolean {
-  return (
-    !!s &&
-    ["active", "past_due"].includes(s.status) &&
-    !!s.paid_until &&
-    Date.parse(s.paid_until) > now
-  );
-}

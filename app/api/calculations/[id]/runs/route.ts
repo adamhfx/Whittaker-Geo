@@ -19,21 +19,22 @@ export async function POST(
     )
       throw new Error("bad");
     const b = await body(request);
-    if (typeof b?.revision !== "number") throw new Error("bad");
+    if (!Number.isInteger(b?.revision)) throw new Error("bad");
     const c = await owned(db, "calculations", (await params).id, user.id);
     const { manifest } = await manifestFor(
       c.calculator_id,
       c.calculator_version,
     );
     if (validateInputs(c.inputs, manifest, true).length) throw new Error("bad");
-    const { data, error } = await db.rpc("submit_run", {
-      p_user: user.id,
-      p_calculation: c.id,
-      p_revision: b.revision,
-      p_key: key,
-    });
-    if (error) dbError(error.message);
-    return ok({ run: data }, 201);
+    try {
+      const { rows } = await db.query(
+        "select * from public.submit_run($1, $2, $3, $4)",
+        [user.id, c.id, b.revision, key],
+      );
+      return ok({ run: rows[0] }, 201);
+    } catch (error) {
+      dbError(error instanceof Error ? error.message : "");
+    }
   } catch (e) {
     return failure(e);
   }

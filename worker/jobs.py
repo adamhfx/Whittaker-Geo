@@ -10,7 +10,12 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
-import requests
+from .private_storage import (
+    PRIVATE_FILE_CONTENT_TYPE,
+    PrivateStorageError,
+    get_private_file,
+    put_private_file,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 # Covers fifteen isolated recalculations, storage I/O, and publication.
@@ -22,7 +27,7 @@ class JobError(Exception):
     pass
 
 def _db_url() -> str:
-    return os.environ.get("DATABASE_URL") or os.environ["SUPABASE_DB_URL"]
+    return os.environ["DATABASE_URL"]
 
 def connect():
     return psycopg.connect(_db_url(), autocommit=False)
@@ -76,29 +81,10 @@ def claim(conn, worker_id: str) -> dict[str, Any] | None:
         conn.execute("update runs set status='running',started_at=coalesce(started_at,now()) where id=%s and status='queued'", (run_id,))
         return dict(zip(('job_id','run_id','lease_token','lease_until','user_id','calculator_id','calculator_version','inputs','manifest','template_path','template_sha256'), (job_id,run_id,token,lease_until,*rec[1:-1])))
 
-def _storage_headers() -> dict[str,str]:
-    key=os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-    # New sb_secret_* keys are API keys, not JWTs. Sending them as Bearer
-    # credentials causes Supabase to reject otherwise valid storage requests.
-    if key.startswith("sb_secret_"):
-        return {"apikey": key}
-    return {"Authorization": f"Bearer {key}", "apikey": key}
-
-def storage_download(bucket: str, path: str, target: Path) -> None:
-    base=os.environ["SUPABASE_URL"].rstrip('/')
-    url=f"{base}/storage/v1/object/authenticated/{bucket}/{path.lstrip('/')}"
-    with requests.get(url,headers=_storage_headers(),stream=True,timeout=60) as response:
-        response.raise_for_status()
-        with target.open('wb') as out:
-            for chunk in response.iter_content(1024*1024):
-                if chunk: out.write(chunk)
-
-def storage_upload(bucket: str, path: str, source: Path) -> None:
-    base=os.environ["SUPABASE_URL"].rstrip('/')
-    url=f"{base}/storage/v1/object/{bucket}/{path.lstrip('/')}"
-    with source.open('rb') as stream:
-        response=requests.post(url,headers={**_storage_headers(),"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","x-upsert":"false"},data=stream,timeout=60)
-    response.raise_for_status()
+def storage_download(conn, bucket: str, path: str, target: Path) -> None:
+    stored=get_private_file(conn,bucket,path)
+    if not stored: raise JobError('PRIVATE_FILE_NOT_FOUND')
+    target.write_bytes(stored['body'])
 
 def _child(job: dict[str,Any], template: Path, out: Path, scratch: Path) -> dict[str,Any]:
     manifest=scratch/'manifest.json'; inputs=scratch/'inputs.json'
@@ -116,24 +102,36 @@ def _child(job: dict[str,Any], template: Path, out: Path, scratch: Path) -> dict
     if time.monotonic()-started > MAX_RUNTIME_SECONDS: raise JobError('ENGINE_TIMEOUT')
     return json.loads(out.with_suffix('.json').read_text(encoding='utf-8'))
 
-def _fenced(conn, job, status: str, *, error: str|None=None, export_path: str|None=None, result: dict|None=None) -> bool:
+class _PublicationLost(Exception):
+    """Roll back an export inserted for a run that is no longer publishable."""
+
+def _fenced(conn, job, status: str, *, error: str|None=None, export_path: str|None=None, export_file: Path|None=None, result: dict|None=None) -> bool:
     """Publish only while the exact lease remains ours and unexpired."""
     params=[status,error,export_path,json.dumps(result) if result is not None else None,job['run_id'],job['job_id'],job['lease_token']]
-    with conn.transaction():
-        # Reclaimers and publishers take the jobs row lock first. This closes
-        # the READ COMMITTED race where a lease could be reclaimed between a
-        # predicate check and the run update.
-        lease=conn.execute("select state,lease_token,lease_until from jobs where id=%s for update", (job['job_id'],)).fetchone()
-        if not lease or lease[0] != 'running' or lease[1] != job['lease_token'] or lease[2] is None:
-            return False
-        cur=conn.execute("""
-          update runs r set status=%s,error_code=%s,export_path=%s,result=%s,finished_at=now()
-           where r.id=%s and r.status='running' and exists (
-             select 1 from jobs j where j.id=%s and j.run_id=r.id and j.state='running'
-               and j.lease_token=%s and j.lease_until > now())
-        """,params)
-        if cur.rowcount != 1: return False
-        conn.execute("update jobs set state=%s,worker_id=null,lease_token=null,lease_until=null where id=%s and lease_token=%s", ('done' if status=='succeeded' else 'failed',job['job_id'],job['lease_token']))
+    try:
+        with conn.transaction():
+            # Reclaimers and publishers take the jobs row lock first. This closes
+            # the READ COMMITTED race where a lease could be reclaimed between a
+            # predicate check and the run update.
+            lease=conn.execute("select state,lease_token,lease_until from jobs where id=%s for update", (job['job_id'],)).fetchone()
+            if not lease or lease[0] != 'running' or lease[1] != job['lease_token'] or lease[2] is None:
+                return False
+            if export_file is not None:
+                if status != 'succeeded' or not export_path:
+                    raise JobError('INVALID_EXPORT_PUBLICATION')
+                put_private_file(conn,'calculation-exports',export_path,export_file,content_type=PRIVATE_FILE_CONTENT_TYPE)
+            cur=conn.execute("""
+              update runs r set status=%s,error_code=%s,export_path=%s,result=%s,finished_at=now()
+               where r.id=%s and r.status='running' and exists (
+                 select 1 from jobs j where j.id=%s and j.run_id=r.id and j.state='running'
+                   and j.lease_token=%s and j.lease_until > now())
+            """,params)
+            if cur.rowcount != 1:
+                if export_file is not None: raise _PublicationLost()
+                return False
+            conn.execute("update jobs set state=%s,worker_id=null,lease_token=null,lease_until=null where id=%s and lease_token=%s", ('done' if status=='succeeded' else 'failed',job['job_id'],job['lease_token']))
+    except _PublicationLost:
+        return False
     return True
 
 def process_one(conn, worker_id: str) -> bool:
@@ -144,19 +142,20 @@ def process_one(conn, worker_id: str) -> bool:
     try:
         with tempfile.TemporaryDirectory(prefix='modeldesk-worker-') as temp:
             scratch=Path(temp); template=scratch/'template.xlsx'; output=scratch/'result.xlsx'
-            storage_download('model-templates',job['template_path'],template)
+            storage_download(conn,'model-templates',job['template_path'],template)
             expected=job['template_sha256']
             if hashlib.sha256(template.read_bytes()).hexdigest() != expected or expected != job['manifest'].get('runtimeSha256'):
                 raise JobError('MODEL_CHECKSUM_MISMATCH')
             result=_child(job,template,output,scratch)
             export_path=f"{job['user_id']}/{job['run_id']}/{job['lease_token']}.xlsx"
-            storage_upload('calculation-exports',export_path,output)
-            if not _fenced(conn,job,'succeeded',export_path=export_path,result=result):
+            if not _fenced(conn,job,'succeeded',export_path=export_path,export_file=output,result=result):
                 print(json.dumps({'event':'calculation_lease_lost','run_id':str(job['run_id'])}),flush=True)
                 return False
             print(json.dumps({'event':'calculation_succeeded','run_id':str(job['run_id']),'duration_seconds':round(time.monotonic()-started,3)}),flush=True)
-    except (JobError,requests.RequestException,Exception) as exc:
-        code=exc.args[0] if isinstance(exc,JobError) and exc.args else 'WORKER_FAILED'
+    except Exception as exc:
+        if isinstance(exc,JobError) and exc.args: code=exc.args[0]
+        elif isinstance(exc,PrivateStorageError): code=exc.code
+        else: code='WORKER_FAILED'
         _fenced(conn,job,'failed',error=str(code)[:80])
         print(json.dumps({'event':'calculation_failed','run_id':str(job['run_id']),'code':str(code)[:80],'duration_seconds':round(time.monotonic()-started,3)}),flush=True)
     return True

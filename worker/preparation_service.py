@@ -97,15 +97,15 @@ def run_preparation_step(store, request: dict, evaluator, validate_result) -> di
                 charts=len(manifest.get('presentation',{}).get('charts',[]))
                 inspect_preview_export(workbook,[view['sheet'] for view in _views(manifest)],expected_chart_count=charts)
                 export_path=f"model-reviews/{upload_id}/{job['candidate_version']}/{token}.xlsx"
-                store.upload('calculation-exports',export_path,workbook.read_bytes())
                 # The existing immutable registration implementation is included
                 # in the image. Registration never sets approval/current state.
                 from scripts.register_model import register_candidate, RegistrationError
-                try:register_candidate(manifest,runtime.read_bytes(),store.base,store.key)
+                try:register_candidate(manifest,runtime.read_bytes(),database_url=store.database_url)
                 except RegistrationError:
                     raise PreparationError('The immutable candidate registration could not be verified. Retry preparation; existing releases are unchanged.') from None
                 store.finish(upload_id,actor,token,'complete',{'reset':reset,'export':{'passed':True,'tabs':len(result['outputSheets']),'charts':charts,'bytes':workbook.stat().st_size},
-                    'exportPath':export_path,'limitations':LIMITATIONS})
+                    'exportPath':export_path,'limitations':LIMITATIONS},
+                    private_file=('calculation-exports',export_path,workbook.read_bytes()))
                 return {'status':'ready'}
             else:raise PreparationError('The preparation step is no longer valid.')
             return {'status':'validating'}

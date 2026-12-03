@@ -3,7 +3,7 @@ FROM python:3.12-slim-bookworm
 # The candidate workbook uses functions that are not available in Debian's
 # LibreOffice 7.4 package. Pin the official TDF 26.8.1 x86-64 deb archive and
 # verify it before unpacking; do not silently substitute a distro build.
-ARG LO_URL=https://download.documentfoundation.org/libreoffice/stable/26.8.1/deb/x86_64/LibreOffice_26.8.1_Linux_x86-64_deb.tar.gz
+ARG LO_URL=https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.1.1/deb/x86_64/LibreOffice_26.8.1.1_Linux_x86-64_deb.tar.gz
 ARG LO_SHA256=30903df3b9f61360d9660cd707de48cd2831469114492a5008ed58a0ac77d044
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl fonts-liberation tar libcups2 libx11-xcb1 libcairo2 libxinerama1 libxrender1 libsm6 libdbus-1-3 libnss3 libxslt1.1 libx11-6 libxext6 libglu1-mesa libglib2.0-0 \

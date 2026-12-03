@@ -66,7 +66,7 @@ def test_export_endpoint_shares_capacity_and_returns_validated_values(tmp_path):
     def evaluate(*args,**kwargs):
         assert kwargs['timeout']==90
         return result
-    service=PreviewService(engine_secret='a'*32,supabase_url='https://example.test',service_key='server-only',model_loader=loader,evaluator=evaluate)
+    service=PreviewService(engine_secret='a'*32,database_url='postgresql://test',model_loader=loader,evaluator=evaluate)
     raw=json.dumps({'calculatorId':'test','version':'v2','inputs':{},'requesterId':str(uuid.uuid4())}).encode()
     payload=service.evaluate(raw,export=True)
     assert payload['result']==result

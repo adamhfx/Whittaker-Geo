@@ -1,12 +1,12 @@
 # Whittaker Geo
 
-Subscription calculator service with a Next.js interface, Supabase accounts and private storage, Stripe billing, and an isolated Python/LibreOffice calculation worker.
+Subscription calculator service with a Next.js interface on Render, PostgreSQL on Neon, Google and email-link sign-in, Stripe billing, and a Python/LibreOffice calculation service.
 
 The current model candidate is Resource-to-Value Economic Model 2.0. It maps 195 editable inputs in six sections with a 20-year development schedule, workbook choice controls, User Guide help dialogs, and two values-only output views. Live edits use a private warm calculation process and do not create saved runs. Earlier saved calculations remain pinned to their original model version. The interface also supports example or blank starting points, saved projects, duplication, immutable run history, and values-only Excel exports. Subscriptions are CAD $49.99 monthly or CAD $499.99 annually, covering all calculator types. Expired accounts retain viewing and download access.
 
 ## Start locally
 
-Use Node 22.12 or newer and pnpm 11.19.0. Copy `.env.example` to `.env.local`, configure Supabase, then run:
+Use Node 24 and pnpm 11.19.0. Copy `.env.example` to `.env.local`, set up a local PostgreSQL database with `python database/migrate_schema.py`, and configure the sign-in settings before testing accounts. Run:
 
 ```sh
 corepack enable
@@ -22,16 +22,13 @@ pnpm test
 python -m pytest worker/tests -q
 ```
 
-The worker requires the dependencies in `worker/requirements.txt`. Its Docker image pins LibreOffice 26.8.1. The Render blueprint defines the web and background-worker services; see [deployment instructions](docs/DEPLOYMENT.md).
+The calculation service requires the dependencies in `worker/requirements.txt`. Its Docker image pins LibreOffice 26.8.1. The Render blueprint defines the web and HTTP engine services. See [deployment and migration instructions](docs/DEPLOYMENT.md).
 
-For the Cloudflare production interface and GitHub deployment
-workflow, see [Cloudflare setup](docs/CLOUDFLARE.md). GitHub carries committed
-changes between computers; local environment settings and private models stay
-outside the repository.
+GitHub carries committed changes between computers. Local environment settings and private models stay outside the repository.
 
 ## Private model boundary
 
-Source workbooks, runtime workbooks, private manifests, numerical review records, and model preparation scripts are kept outside this public repository. The worker downloads an approved version from private Supabase storage using server-only credentials. Public preview data contains input definitions and example values, never model formulas. Customer exports are newly constructed workbooks with two visible result sheets and numeric chart data.
+Source workbooks, runtime workbooks, private manifests and numerical review records stay outside this public repository. The calculation service reads approved versions and checksums from private PostgreSQL storage using server-only credentials. Public preview data contains input definitions and example values. Customer exports are newly constructed workbooks with two visible result sheets and numeric chart data.
 
 The owner workspace includes private release preparation tools. The public registration script accepts explicit `--manifest` and `--template` paths when releasing a model from that workspace. A managed release must include an immutable workbook checksum, mapping, defaults, output definitions and approved validation fixtures.
 

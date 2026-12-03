@@ -1,8 +1,10 @@
+import hashlib
 import os
 
 import pytest
 
 jobs = pytest.importorskip("worker.jobs")
+from worker.private_storage import PrivateStorageError, get_private_file, head_private_file, put_private_file
 
 
 class _Cursor:
@@ -29,11 +31,45 @@ class _Conn:
         return _Cursor()
 
 
-def test_storage_auth_does_not_send_secret_key_as_bearer(monkeypatch):
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_test")
-    assert jobs._storage_headers() == {"apikey": "sb_secret_test"}
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "eyJlegacy")
-    assert jobs._storage_headers()["Authorization"] == "Bearer eyJlegacy"
+class _StorageResult:
+    def __init__(self, row):
+        self.row = row
+    def fetchone(self):
+        return self.row
+
+
+class _StorageConn:
+    def __init__(self):
+        self.files = {}
+    def execute(self, sql, params):
+        if sql.lstrip().startswith("insert into public.private_files"):
+            bucket, key, body, content_type, size, sha = params
+            if (bucket, key) in self.files:
+                return _StorageResult(None)
+            self.files[(bucket, key)] = [bucket, key, content_type, size, sha, body]
+            return _StorageResult(tuple(self.files[(bucket, key)][:5]))
+        bucket, key = params
+        row = self.files.get((bucket, key))
+        if row is None:
+            return _StorageResult(None)
+        if "body" in sql:
+            return _StorageResult(tuple(row))
+        return _StorageResult(tuple(row[:5]))
+
+
+def test_private_storage_insert_is_immutable_and_reads_verify_hash_and_size():
+    conn = _StorageConn()
+    content = b"private workbook"
+    digest = hashlib.sha256(content).hexdigest()
+    metadata = put_private_file(conn, "model-templates", "model/v1/file.xlsx", content, expected_sha256=digest)
+    assert metadata["sha256"] == digest and metadata["size_bytes"] == len(content)
+    assert head_private_file(conn, "model-templates", "model/v1/file.xlsx")["sha256"] == digest
+    assert get_private_file(conn, "model-templates", "model/v1/file.xlsx")["body"] == content
+    with pytest.raises(PrivateStorageError, match="already exists"):
+        put_private_file(conn, "model-templates", "model/v1/file.xlsx", b"different")
+    conn.files[("model-templates", "model/v1/file.xlsx")][5] = b"tampered"
+    with pytest.raises(PrivateStorageError, match="checksum"):
+        get_private_file(conn, "model-templates", "model/v1/file.xlsx")
 
 
 def test_fenced_publish_writes_result_and_requires_current_token():
