@@ -4,8 +4,27 @@ import {
   billingConfigured,
   intervalForPrice,
   safeSubscriptionStatus,
+  subscriptionDisplayStatus,
   validRecurringPrice,
 } from "../lib/billing-helpers";
+
+test("subscription display reflects the paid period rather than a stale billing status", () => {
+  const now = Date.parse("2026-12-03T00:00:00Z");
+  const subscription = {
+    status: "active",
+    paid_until: "2026-12-04T00:00:00Z",
+    interval: "month",
+    has_billing_subscription: true,
+    cancel_at_period_end: true,
+  };
+
+  assert.equal(subscriptionDisplayStatus(subscription, now), "Active");
+  assert.equal(subscriptionDisplayStatus({ ...subscription, paid_until: new Date(now).toISOString() }, now), "Expired");
+  assert.equal(subscriptionDisplayStatus({ ...subscription, paid_until: null }, now), "No active subscription");
+  assert.equal(subscriptionDisplayStatus({ ...subscription, has_billing_subscription: false }, now), "Complimentary access");
+  assert.equal(subscriptionDisplayStatus({ ...subscription, status: "canceled" }, now), "Canceled");
+  assert.equal(subscriptionDisplayStatus(null, now), "No active subscription");
+});
 
 test("billing remains disabled unless all server credentials and both price ids exist", () => {
   const old = {
