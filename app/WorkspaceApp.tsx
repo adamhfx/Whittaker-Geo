@@ -43,6 +43,7 @@ import { previewManifest } from "./preview/manifest";
 import SalesPage from "./SalesPage";
 import AdminModels from "./AdminModels";
 import { changeInput, inputOptions, isFluidUnit, optionLabel } from "@/lib/input-options";
+import { isLiveCalculationResult } from "@/lib/live-calculation";
 type CatalogItem = {
   id: string;
   name: string;
@@ -180,6 +181,22 @@ export default function App({ preview = false }: { preview?: boolean }) {
     : "";
   const feedbackScope = draftKey + ":" + (manifest ? manifest.id + "@" + manifest.version : "");
   const currentFeedback = feedbackSnapshot?.scope === feedbackScope ? feedbackSnapshot : null;
+  const latestSuccessfulRun = manifest
+    ? runs.find((run) =>
+        run.status === "succeeded" &&
+        run.calculator_version === manifest.version &&
+        isLiveCalculationResult(run.result) &&
+        run.result.calculatorId === manifest.id &&
+        run.result.calculatorVersion === manifest.version,
+      )
+    : undefined;
+  const savedRunBaseline = latestSuccessfulRun && isLiveCalculationResult(latestSuccessfulRun.result)
+    ? {
+        runId: latestSuccessfulRun.id,
+        inputs: latestSuccessfulRun.inputs,
+        result: latestSuccessfulRun.result,
+      }
+    : undefined;
   const receiveFeedbackSnapshot = useCallback((snapshot: LiveCalculationSnapshot) => {
     setFeedbackSnapshot({...snapshot,scope:feedbackScope});
   },[feedbackScope]);
@@ -1133,7 +1150,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
               </div>
               {manifest.outputViews?.length ? <aside className="model-live-panel">
                 <LiveCalculation key={draftKey + ":" + manifest.id + "@" + manifest.version} manifest={manifest} inputs={inputs}
-                  pendingEdits={Object.keys(numericDrafts).length > 0} onSnapshotChange={receiveFeedbackSnapshot}
+                  baseline={savedRunBaseline} pendingEdits={Object.keys(numericDrafts).length > 0} onSnapshotChange={receiveFeedbackSnapshot}
                   onReviewInput={reviewCalculationInput} onRestoreInputs={editable ? restoreWorkingInputs : undefined}
                   enabled={isLocalModelReview || (!preview && !!workspace?.canWrite && approved)}
                   endpoint={isLocalModelReview ? "/api/local-model-review" : undefined}
@@ -1567,13 +1584,15 @@ function Input({
   setNumericDraft?: (rawValue: string) => void;
   finishNumericDraft?: (rawValue: string) => void;
 }) {
+  const referenceTable = f.referenceTable;
   return (
-    <div className={"field" + (reviewed ? " model-input-review" : "")} id={"input-review-" + f.id} tabIndex={-1}>
+    <div className={"field" + (reviewed ? " model-input-review" : "") + (referenceTable ? " model-field--reference" : "")} id={"input-review-" + f.id} tabIndex={-1}>
       {!compact && (
         <div className="model-field-heading">
           <label className="form-label" htmlFor={"f-" + f.id}>
             {f.label}<span className="unit">{f.unit}</span>
           </label>
+          {referenceTable && <a className="model-field-reference__jump" href={`#${referenceTable.id}`}>View play ID reference</a>}
           {f.help && <HelpDialog {...f.help} triggerLabel={`Help for ${f.label}`} />}
         </div>
       )}
@@ -1629,6 +1648,26 @@ function Input({
       )}
       {reviewed && <p id={"input-review-note-" + f.id} className="model-input-review__note">Changed since the last successful calculation.</p>}
       {help && <p className="small">{help}</p>}
+      {referenceTable && (
+        <section className="model-field-reference" id={referenceTable.id} aria-labelledby={`${referenceTable.id}-title`}>
+          <h4 id={`${referenceTable.id}-title`}>{referenceTable.title}</h4>
+          {referenceTable.description && <p className="small">{referenceTable.description}</p>}
+          <div className="model-field-reference__table-scroll">
+            <table className="table model-field-reference__table" aria-label={referenceTable.title}>
+              <thead>
+                <tr>{referenceTable.columns.map((column) => <th scope="col" key={column.key}>{column.label}</th>)}</tr>
+              </thead>
+              <tbody>
+                {referenceTable.rows.map((row, index) => (
+                  <tr key={row[referenceTable.columns[0].key] ?? index}>
+                    {referenceTable.columns.map((column) => <td key={column.key}>{row[column.key]}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

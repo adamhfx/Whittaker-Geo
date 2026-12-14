@@ -1,0 +1,35 @@
+{
+  "calculatorId": "state-rent",
+  "versions": {
+    "2.1.0": {
+      "ui!h17": "type-well-play-id-reference"
+    },
+    "2.1.0-candidate.1": {
+      "ui!h17": "type-well-play-id-reference"
+    }
+  },
+  "tables": {
+    "type-well-play-id-reference": {
+      "id": "type-well-play-id-reference",
+      "title": "Type-well play ID reference",
+      "description": "Decline values are decimals. Play G is custom and should use analogue information to set its decline parameters.",
+      "columns": [
+        { "key": "playId", "label": "Play ID" },
+        { "key": "playType", "label": "Play type" },
+        { "key": "bFactor", "label": "b-factor" },
+        { "key": "annualDecline", "label": "Annual decline (decimal)" },
+        { "key": "crossoverYear", "label": "Crossover year" },
+        { "key": "exponentialDecline", "label": "Exponential decline (decimal)" }
+      ],
+      "rows": [
+        { "playId": "A", "playType": "Conventional oil – sandstone", "bFactor": "0.35", "annualDecline": "0.275", "crossoverYear": "1", "exponentialDecline": "0.2" },
+        { "playId": "B", "playType": "Conventional oil – carbonate", "bFactor": "0.6", "annualDecline": "0.325", "crossoverYear": "5", "exponentialDecline": "0.2" },
+        { "playId": "C", "playType": "Conventional dry gas – sandstone", "bFactor": "0.3", "annualDecline": "0.5", "crossoverYear": "7", "exponentialDecline": "0.15" },
+        { "playId": "D", "playType": "Conventional dry gas – carbonate", "bFactor": "0.45", "annualDecline": "0.3", "crossoverYear": "5", "exponentialDecline": "0.2" },
+        { "playId": "E", "playType": "Tight gas sands (unconventional)", "bFactor": "0.85", "annualDecline": "0.5", "crossoverYear": "2", "exponentialDecline": "0.2" },
+        { "playId": "F", "playType": "Shale gas / shale oil (unconventional)", "bFactor": "0.9", "annualDecline": "0.75", "crossoverYear": "2", "exponentialDecline": "0.2" },
+        { "playId": "G", "playType": "Custom", "bFactor": "", "annualDecline": "", "crossoverYear": "", "exponentialDecline": "" }
+      ]
+    }
+  }
+}

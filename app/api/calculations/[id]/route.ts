@@ -17,7 +17,7 @@ export async function GET(
     const c = await owned(db, "calculations", (await params).id, user.id);
     const { rows: runs } = await db.query(
       `select id, calculation_id, calculator_version, calculation_revision, status,
-         result, created_at, finished_at, error_code from public.runs
+         inputs, result, created_at, finished_at, error_code from public.runs
        where calculation_id = $1 and user_id = $2 order by created_at desc`,
       [c.id, user.id],
     );

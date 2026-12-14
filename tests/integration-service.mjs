@@ -72,8 +72,10 @@ try {
   const visitorCookie = await signIn(visitor);
   await db.query("insert into public.calculators (id, name, description, current_version) values ($1, 'Imported model', '', 'v1')", [catalog]);
   await db.query(
-    "insert into public.calculator_versions (calculator_id, version, manifest, template_path, template_sha256) values ($1, 'v1', '{}', 'test.xlsx', $2)",
-    [catalog, checksum(bytes)],
+    `insert into public.calculator_versions
+       (calculator_id, version, manifest, template_path, template_sha256, approved, approved_at)
+     values ($1, 'v1', $2, 'test.xlsx', $3, true, now())`,
+    [catalog, { fields: [{ id: "price", label: "Price", type: "number", required: true }] }, checksum(bytes)],
   );
   await db.query(
     `insert into public.calculations (id, user_id, calculator_id, calculator_version, name, inputs, revision)
@@ -103,7 +105,18 @@ try {
   const history = await project.json();
   assert.equal(history.calculation.revision, 7);
   assert.equal(history.runs[0].id, run);
+  assert.deepEqual(history.runs[0].inputs, { price: 34 });
   assert.deepEqual(history.runs[0].result, { retained: true });
+  const exportRequest = (cookie, inputs) => request(`/api/calculators/${catalog}/export`, {
+    method: "POST",
+    body: JSON.stringify({ version: "v1", inputs }),
+  }, cookie);
+  assert.equal((await exportRequest(undefined, { price: 34 })).status, 401);
+  assert.equal((await exportRequest(visitorCookie, { price: 34 })).status, 402);
+  await db.query("insert into public.app_administrators (user_id, calculation_access) values ($1, true)", [owner]);
+  const invalidExport = await exportRequest(ownerCookie, { price: "invalid" });
+  assert.equal(invalidExport.status, 400);
+  assert.equal((await invalidExport.json()).error, "Price must be a number.");
   const download = `/api/runs/${run}/download`;
   const link = await request(download, {}, ownerCookie);
   assert.equal(link.status, 200);

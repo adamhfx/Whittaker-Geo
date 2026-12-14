@@ -37,16 +37,21 @@ export function annualTable(sheet: OutputSheet, blockIndex = 0): AnnualTable | n
   const body = rows.slice(start,finalRow+1).map(row => row.filter(cell => cell.column >= yearColumn && cell.column < end)).filter(row => row.length);
   const columns = Array.from(new Set(body.flatMap(row => row.map(cell => cell.column)))).sort((a,b) => a-b);
   const headings = rows.slice(headingIndex+1,start);
+  const yearTitle = String(rows[headingIndex].find(cell => cell.column === yearColumn)?.value ?? "Year");
+  const isProduction = /\((?:Project|Qi)\)/i.test(yearTitle);
   const descriptors = columns.map(column => {
     const parts = headings.flatMap(row => row.filter(cell => cell.column === column && typeof cell.value === "string")
       .map(cell => String(cell.value).trim()).filter(Boolean));
-    return {column,label: column === yearColumn ? "Year" : parts[0] ?? `Result ${column}`,
+    const heading = rows[headingIndex].find(cell => cell.column === column)?.value;
+    const productionLabel = isProduction && typeof heading === "string" &&
+      /^(?:Gas|Oil|Water)$/i.test(heading.trim()) && /^Production Forecast$/i.test(parts[0] ?? "")
+      ? heading.trim() : undefined;
+    return {column,label: column === yearColumn ? "Year" : productionLabel ?? parts[0] ?? `Result ${column}`,
       unit:column === yearColumn ? "" : parts.slice(1).join(" · ")};
   });
   const groups = rows[headingIndex].filter(cell => cell.column > yearColumn && cell.column < end && typeof cell.value === "string")
     .map((cell,index,labels) => ({id:String(cell.column),label:String(cell.value),
       columns:columns.filter(column => column >= cell.column && column < (labels[index+1]?.column ?? end))}));
-  const yearTitle=String(rows[headingIndex].find(cell=>cell.column===yearColumn)?.value ?? "Year");
   const label=/\(Qi\)/i.test(yearTitle) ? "Type-well production profile"
     : /\(Project\)/i.test(yearTitle) ? "Field production forecast" : "Annual cash flow";
   return {label,yearColumn,columns:descriptors,groups:groups.filter(group => group.columns.length),rows:body};

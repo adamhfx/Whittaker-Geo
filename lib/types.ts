@@ -1,5 +1,12 @@
 export type InputValues = Record<string, string | number | null>;
 export type HelpNote = { title: string; body: string };
+export type FieldReferenceTable = {
+  id: string;
+  title: string;
+  description?: string;
+  columns: { key: string; label: string }[];
+  rows: Record<string, string>[];
+};
 export type InputFeedbackSpec = { id: string; group: string; label: string; unit?: string; cell?: string };
 export type InputFeedbackValue = Omit<InputFeedbackSpec, "cell"> & { value: string | number | null; format?: string };
 export type OutputView = { id: string; name: string; sheet: string };
@@ -17,6 +24,7 @@ export type Field = {
   year?: number;
   scheduleRow?: number;
   help?: HelpNote;
+  referenceTable?: FieldReferenceTable;
   role?: string;
   dependsOn?: string;
   optionsByDependencyValue?: Record<string, string[]>;
