@@ -30,6 +30,12 @@ export type LastSuccessfulCalculation = {
   result: LiveCalculationResult;
 };
 
+export type SavedCalculationBaseline = {
+  runId: string;
+  inputs: InputValues;
+  result: LiveCalculationResult;
+};
+
 export function clearCanceledCalculationAttempt(
   snapshot: LiveCalculationAttempt | null,
   canceledInputKey: string,
@@ -184,16 +190,21 @@ export function useLiveCalculation({
   inputs,
   enabled,
   endpoint,
+  baseline,
 }: {
   manifest: Manifest;
   inputs: InputValues;
   enabled: boolean;
   endpoint?: string;
+  baseline?: SavedCalculationBaseline;
 }): LiveCalculationState & { calculate: () => void; retry: () => void } {
   const [gate] = useState(() => new LatestEvaluationGate());
   const [snapshot, setSnapshot] = useState<LiveCalculationAttempt | null>(null);
-  const lastSuccess = useRef<LastSuccessfulCalculation | null>(null);
+  const [lastSuccess, setLastSuccess] = useState<LastSuccessfulCalculation | null>(
+    null,
+  );
   const lastScope = useRef("");
+  const hydratedBaselineRunId = useRef<string | null>(null);
   const activeInputKey = useRef<string | null>(null);
   const scope = liveEvaluationKey(manifest.id, manifest.version, {}, endpoint);
   const inputKey = liveEvaluationKey(
@@ -207,13 +218,45 @@ export function useLiveCalculation({
 
   useEffect(() => {
     if (lastScope.current && lastScope.current !== scope) {
-      lastSuccess.current = null;
+      setLastSuccess(null);
+      hydratedBaselineRunId.current = null;
       setSnapshot((current) =>
         current?.inputKey === inputKey ? current : null,
       );
     }
     lastScope.current = scope;
   }, [inputKey, scope]);
+
+  useEffect(() => {
+    if (
+      !baseline ||
+      baseline.runId === hydratedBaselineRunId.current ||
+      baseline.result.calculatorId !== manifest.id ||
+      baseline.result.calculatorVersion !== manifest.version
+    ) return;
+
+    hydratedBaselineRunId.current = baseline.runId;
+    const savedInputKey = liveEvaluationKey(
+      manifest.id,
+      manifest.version,
+      baseline.inputs,
+      endpoint,
+    );
+    const savedBaseline = {
+      scope,
+      inputKey: savedInputKey,
+      inputs: { ...baseline.inputs },
+      result: baseline.result,
+    };
+    setLastSuccess((current) => {
+      if (current?.scope !== scope) return savedBaseline;
+      const currentIsStale = current.inputKey !== inputKey;
+      const savedInputsMatchCurrent = savedInputKey === inputKey;
+      return currentIsStale && savedInputsMatchCurrent
+        ? savedBaseline
+        : current;
+    });
+  }, [baseline, endpoint, inputKey, manifest.id, manifest.version, scope]);
 
   useEffect(() => {
     const activeKey = activeInputKey.current;
@@ -256,12 +299,12 @@ export function useLiveCalculation({
         if (!lease.isCurrent()) return;
         if (activeInputKey.current === requestedInputKey)
           activeInputKey.current = null;
-        lastSuccess.current = {
+        setLastSuccess({
           scope: requestedScope,
           inputKey: requestedInputKey,
           inputs: requestedInputs,
           result,
-        };
+        });
         setSnapshot({ inputKey: requestedInputKey, status: "success" });
       })
       .catch((requestError: unknown) => {
@@ -272,8 +315,8 @@ export function useLiveCalculation({
           requestError instanceof LiveCalculationRequestError &&
           requestError.status === 422;
         const previousInputs =
-          lastSuccess.current?.scope === requestedScope
-            ? lastSuccess.current.inputs
+          lastSuccess?.scope === requestedScope
+            ? lastSuccess.inputs
             : null;
         setSnapshot({
           inputKey: requestedInputKey,
@@ -302,6 +345,7 @@ export function useLiveCalculation({
     inputKey,
     inputs,
     manifest,
+    lastSuccess,
     scope,
     validationKey,
   ]);
@@ -312,7 +356,7 @@ export function useLiveCalculation({
     enabled,
     validationErrors,
     snapshot,
-    lastSuccess: lastSuccess.current,
+    lastSuccess,
   });
 
   return { ...live, calculate, retry: calculate };

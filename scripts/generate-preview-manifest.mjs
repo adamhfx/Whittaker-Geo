@@ -8,6 +8,7 @@ const sourcePath = manifestArgument >= 0
   : path.join(root, "models", "state-rent", "2.0.0-candidate.1.json");
 const outputPath = path.join(root, "app", "preview", "manifest.ts");
 const source = JSON.parse(fs.readFileSync(sourcePath, "utf8"));
+const referenceOverrides = JSON.parse(fs.readFileSync(path.join(root, "lib", "model-reference-overrides.json"), "utf8"));
 
 // Keep this allowlist deliberately narrow. In particular, never expose repairs,
 // runtime/source hashes, paths, formulas, or review metadata to the browser.
@@ -40,17 +41,60 @@ function note(kind, key, fallback) {
     return guide[kind][key];
   return fallback;
 }
-const fields = source.fields.map((field) => ({
-  ...Object.fromEntries(
+function referenceTable(field) {
+  const fieldAddress = field.id.slice(field.id.lastIndexOf(":") + 1);
+  const referenceId = referenceOverrides.calculatorId === source.id
+    ? referenceOverrides.versions?.[source.version]?.[fieldAddress]
+    : undefined;
+  return safeReferenceTable(referenceId ? referenceOverrides.tables[referenceId] : field.referenceTable);
+}
+function safeReferenceTable(value) {
+  if (!value || typeof value.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(value.id)
+    || typeof value.title !== "string" || value.title.length > 120
+    || (value.description !== undefined && (typeof value.description !== "string" || value.description.length > 300))
+    || !Array.isArray(value.columns) || value.columns.length === 0 || value.columns.length > 12
+    || !Array.isArray(value.rows) || value.rows.length === 0 || value.rows.length > 20) return undefined;
+
+  const columns = [];
+  for (const column of value.columns) {
+    if (!column || typeof column.key !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(column.key)
+      || typeof column.label !== "string" || column.label.length > 80) return undefined;
+    columns.push({ key: column.key, label: column.label });
+  }
+
+  const rows = [];
+  for (const candidate of value.rows) {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return undefined;
+    const row = {};
+    for (const column of columns) {
+      if (typeof candidate[column.key] !== "string" || candidate[column.key].length > 500) return undefined;
+      row[column.key] = candidate[column.key];
+    }
+    rows.push(row);
+  }
+
+  return {
+    id: value.id,
+    title: value.title,
+    ...(typeof value.description === "string" ? { description: value.description } : {}),
+    columns,
+    rows,
+  };
+}
+const fields = source.fields.map((field) => {
+  const publicField = Object.fromEntries(
     fieldKeys
       .filter((key) => Object.hasOwn(field, key))
       .map((key) => [key, field[key]]),
-  ),
-  ...(note("fields", field.id, field.help) ? { help: {
-    title: note("fields", field.id, field.help).title,
-    body: note("fields", field.id, field.help).body,
-  } } : {}),
-}));
+  );
+  const helpNote = note("fields", field.id, field.help);
+  const fieldReference = referenceTable(field);
+  return {
+    ...publicField,
+    ...(fieldReference ? { referenceTable: fieldReference } : {}),
+    ...(helpNote ? { help: { title: helpNote.title, body: helpNote.body } } : {}),
+  };
+});
 const manifest = {
   id: source.id,
   version: source.version,

@@ -34,3 +34,19 @@ test("legacy field and type-well blocks keep distinct labels and columns",()=>{
   assert.deepEqual(blocks.map(block=>block.label),["Annual cash flow","Field production forecast","Type-well production profile"]);
   assert.deepEqual(blocks.map(block=>block.rows[0].map(cell=>cell.value)),[[1,10],[1,20],[1,30]]);
 });
+
+test("production forecast columns use the gas, oil and water headings above shared labels", () => {
+  const table = annualTable({name: "Project OUTPUT", rows: [
+    row([1, "Year (Project)"], [2, "Gas"], [3, "Oil"], [4, "Water"]),
+    row([2, "Production Forecast"], [3, "Production Forecast"], [4, "Production Forecast"]),
+    row([2, "m3"], [3, "bo / bc"], [4, "bw"]),
+    row([2, 1], [3, 1], [4, 1]),
+    row([1, 0], [2, 100], [3, 20], [4, 4]),
+    row([1, 1], [2, 90], [3, 18], [4, 5]),
+  ]});
+  assert.ok(table);
+  assert.deepEqual(table.columns.map(({label, unit}) => [label, unit]), [
+    ["Year", ""], ["Gas", "m3"], ["Oil", "bo / bc"], ["Water", "bw"],
+  ]);
+  assert.deepEqual(table.rows.map(cells => cells[0].value), [0, 1]);
+});

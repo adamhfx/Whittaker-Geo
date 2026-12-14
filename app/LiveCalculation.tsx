@@ -10,7 +10,11 @@ import {
 import { OutputPresentation } from "./OutputPresentation";
 import { OutputTable } from "./OutputTable";
 import { HelpDialog } from "./HelpDialog";
-import { useLiveCalculation } from "./useLiveCalculation";
+import { CurrentResultExportButton } from "./CurrentResultExportButton";
+import {
+  useLiveCalculation,
+  type SavedCalculationBaseline,
+} from "./useLiveCalculation";
 import "./live-calculation.css";
 
 type LiveManifest = Manifest & { outputViews?: OutputView[] };
@@ -29,6 +33,7 @@ type LiveCalculationProps = {
   endpoint?: string;
   reviewMode?: boolean;
   pendingEdits?: boolean;
+  baseline?: SavedCalculationBaseline;
   onReviewInput?: (id: string) => void;
   onRestoreInputs?: (inputs: InputValues) => void;
   onSnapshotChange?: (snapshot: LiveCalculationSnapshot) => void;
@@ -43,11 +48,18 @@ export function LiveCalculation({
   endpoint,
   reviewMode = false,
   pendingEdits = false,
+  baseline,
   onReviewInput,
   onRestoreInputs,
   onSnapshotChange,
 }: LiveCalculationProps) {
-  const live = useLiveCalculation({ manifest, inputs, enabled, endpoint });
+  const live = useLiveCalculation({
+    manifest,
+    inputs,
+    enabled,
+    endpoint,
+    baseline,
+  });
   const result = live.result;
   const effectiveIsStale =
     live.isStale || Boolean(result && pendingEdits);
@@ -107,29 +119,39 @@ export function LiveCalculation({
           </div>
           <h2 id={titleId}>Results</h2>
         </div>
-        {live.status !== "blocked" && (
-          <button
-            type="button"
-            className="btn primary live-calculation__action"
-            onClick={live.calculate}
-            disabled={actionDisabled}
-          >
-            {isUpdating ? (
-              <LoaderCircle className="live-calculation__action-spinner" aria-hidden="true" />
-            ) : (
-              <Calculator aria-hidden="true" />
-            )}
-            {isUpdating
-              ? "Calculating…"
-              : live.status === "error"
-                ? live.canRetry || canRetryInputDependentError
-                  ? "Retry calculation"
-                  : "Review inputs"
-                : result
-                  ? "Update results"
-                  : "Calculate results"}
-          </button>
-        )}
+        <div className="live-calculation__header-actions">
+          {result && enabled && !reviewMode && (
+            <CurrentResultExportButton
+              calculatorId={manifest.id}
+              calculatorVersion={result.calculatorVersion}
+              inputs={inputs}
+              isStale={effectiveIsStale}
+            />
+          )}
+          {live.status !== "blocked" && (
+            <button
+              type="button"
+              className="btn primary live-calculation__action"
+              onClick={live.calculate}
+              disabled={actionDisabled}
+            >
+              {isUpdating ? (
+                <LoaderCircle className="live-calculation__action-spinner" aria-hidden="true" />
+              ) : (
+                <Calculator aria-hidden="true" />
+              )}
+              {isUpdating
+                ? "Calculating…"
+                : live.status === "error"
+                  ? live.canRetry || canRetryInputDependentError
+                    ? "Retry calculation"
+                    : "Review inputs"
+                  : result
+                    ? "Update results"
+                    : "Calculate results"}
+            </button>
+          )}
+        </div>
       </header>
 
       {result && effectiveIsStale && (

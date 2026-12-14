@@ -22,6 +22,14 @@
   min-height: 42px;
   white-space: nowrap;
 }
+.live-calculation__header-actions {
+  align-items: flex-start;
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: flex-end;
+}
 .live-calculation__action svg {
   height: 16px;
   width: 16px;
