@@ -1,5 +1,6 @@
 import type { InputValues, Manifest } from "./types";
 import { inputOptions, isFluidUnit } from "./input-options";
+import { typeWellCalculationInputs } from "./type-well-curve";
 
 export function validateInputs(
   values: InputValues,
@@ -7,11 +8,12 @@ export function validateInputs(
   complete = false,
 ): string[] {
   const errors: string[] = [];
+  const calculationValues = complete ? typeWellCalculationInputs(manifest, values) : values;
   const keys = new Set(manifest.fields.map((f) => f.id));
   if (Object.keys(values).some((k) => !keys.has(k)))
     errors.push("Unknown input field.");
   for (const f of manifest.fields) {
-    const v = values[f.id];
+    const v = calculationValues[f.id];
     if (complete && isFluidUnit(manifest, f) && v && !inputOptions(manifest, f, values).includes(String(v)))
       errors.push(`${f.label} must match the primary reservoir fluid.`);
     if (v === null || v === undefined || v === "") {
