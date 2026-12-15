@@ -63,6 +63,14 @@
 .model-input-matrix__capacity { margin-top:5px; color:var(--ink); font-size:11px; font-weight:500; line-height:1.4; text-transform:none; letter-spacing:0; }
 .model-workbench .field-grid .model-field--reference { grid-column:1 / -1; min-width:0; }
 .model-workbench .field-grid .text-input[readonly] { background:var(--brand-wash); }
+.model-type-well { grid-column:1 / -1; min-width:0; }
+.model-type-well__parameters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px; align-items:end; margin-top:12px; }
+.model-type-well__parameters .unit { display:block; margin-left:0; }
+@container calculator-inputs (min-width:650px) {
+  .model-type-well__parameters { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+.model-type-well__reference > summary { color:var(--primary-dark); cursor:pointer; font-size:13px; font-weight:600; }
+.model-type-well__reference[open] > summary { margin-bottom:12px; }
 .model-field-reference__jump { flex-shrink:0; color:var(--primary-dark); font-size:12px; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
 .model-field-reference { margin-top:16px; padding-top:16px; border-top:1px solid var(--line); }
 .model-field-reference h4 { margin:0 0 8px; font-size:14px; }
@@ -74,6 +82,7 @@
 .model-field-reference__table th:nth-child(2),.model-field-reference__table td:nth-child(2) { min-width:220px; }
 .model-field-reference__table thead th { position:sticky; top:0; z-index:3; background:var(--brand-wash); text-align:left; }
 .model-field-reference__table thead th:first-child { z-index:4; }
+.model-field-reference__table tr[aria-current="true"] td { background:var(--brand-wash); }
 .model-field-reference__table tbody tr:last-child td { border-bottom:0; }
 /* Calculators open as a dedicated workspace, outside the library's sidebar shell. */
 .app--calculator {
