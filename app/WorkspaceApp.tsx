@@ -43,6 +43,7 @@ import { previewManifest } from "./preview/manifest";
 import SalesPage from "./SalesPage";
 import AdminModels from "./AdminModels";
 import { changeInput, inputOptions, isFluidUnit, optionLabel } from "@/lib/input-options";
+import { typeWellCurve } from "@/lib/type-well-curve";
 import { isLiveCalculationResult } from "@/lib/live-calculation";
 type CatalogItem = {
   id: string;
@@ -278,6 +279,8 @@ export default function App({ preview = false }: { preview?: boolean }) {
     };
   }, [selectedRun?.id, selectedRun && ["queued", "running"].includes(selectedRun.status), request]);
   const editable = preview || !!workspace?.canWrite;
+  const curve = manifest ? typeWellCurve(manifest, inputs) : undefined;
+  const pendingNumericEdits = Object.keys(numericDrafts).some((id) => !curve?.presetValues.has(id));
   const subscription = workspace?.subscription ?? null;
   const subscriptionStatus = subscriptionDisplayStatus(subscription);
   const hasCurrentPaidPeriod = subscriptionStatus === "Active" || subscriptionStatus === "Past due";
@@ -1138,11 +1141,12 @@ export default function App({ preview = false }: { preview?: boolean }) {
                       setNumericDraft={updateNumericDraft}
                       finishNumericDraft={finishNumericDraft}
                       disabled={!editable}
+                      curve={curve}
                     />
                   )}
                   <InputFeedback specs={(manifest.inputFeedback ?? []).filter(item=>item.group===group)}
                     values={currentFeedback?.result?.inputFeedback}
-                    isStale={Boolean(currentFeedback?.isStale || currentFeedback?.result && Object.keys(numericDrafts).length)} />
+                    isStale={Boolean(currentFeedback?.isStale || currentFeedback?.result && pendingNumericEdits)} />
                   <p className="small" style={{ marginTop: 24 }}>
                     Project amounts use USD.
                   </p>
@@ -1150,7 +1154,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
               </div>
               {manifest.outputViews?.length ? <aside className="model-live-panel">
                 <LiveCalculation key={draftKey + ":" + manifest.id + "@" + manifest.version} manifest={manifest} inputs={inputs}
-                  baseline={savedRunBaseline} pendingEdits={Object.keys(numericDrafts).length > 0} onSnapshotChange={receiveFeedbackSnapshot}
+                  baseline={savedRunBaseline} pendingEdits={pendingNumericEdits} onSnapshotChange={receiveFeedbackSnapshot}
                   onReviewInput={reviewCalculationInput} onRestoreInputs={editable ? restoreWorkingInputs : undefined}
                   enabled={isLocalModelReview || (!preview && !!workspace?.canWrite && approved)}
                   endpoint={isLocalModelReview ? "/api/local-model-review" : undefined}
@@ -1562,6 +1566,7 @@ function Input({
   value,
   setValue,
   disabled,
+  readOnly = false,
   compact = false,
   reviewed = false,
   options,
@@ -1575,6 +1580,7 @@ function Input({
   value: string | number | null | undefined;
   setValue: (v: string | number | null) => void;
   disabled: boolean;
+  readOnly?: boolean;
   compact?: boolean;
   reviewed?: boolean;
   options?: string[];
@@ -1613,7 +1619,10 @@ function Input({
         </div>
       ) : f.type === "select" ? (
         <select
-          aria-describedby={reviewed ? "input-review-note-" + f.id : undefined}
+          aria-describedby={[
+            reviewed && "input-review-note-" + f.id,
+            help && "input-help-" + f.id,
+          ].filter(Boolean).join(" ") || undefined}
           id={"f-" + f.id}
           aria-label={compact ? ariaLabel ?? f.label + " year " + f.year : undefined}
           className="select"
@@ -1636,6 +1645,7 @@ function Input({
           aria-label={compact ? ariaLabel ?? f.label + " year " + f.year : undefined}
           className="text-input"
           disabled={disabled}
+          readOnly={readOnly}
           type="text"
           inputMode={f.type === "number" ? "decimal" : undefined}
           value={f.type === "number" ? numericDraft ?? value ?? "" : value ?? ""}
@@ -1647,7 +1657,7 @@ function Input({
         />
       )}
       {reviewed && <p id={"input-review-note-" + f.id} className="model-input-review__note">Changed since the last successful calculation.</p>}
-      {help && <p className="small">{help}</p>}
+      {help && <p id={"input-help-" + f.id} className="small">{help}</p>}
       {referenceTable && (
         <section className="model-field-reference" id={referenceTable.id} aria-labelledby={`${referenceTable.id}-title`}>
           <h4 id={`${referenceTable.id}-title`}>{referenceTable.title}</h4>
@@ -1695,24 +1705,37 @@ function InputFieldGrid({
   setNumericDraft,
   finishNumericDraft,
   disabled,
-}: ManifestInputMatrixProps) {
+  curve,
+}: ManifestInputMatrixProps & { curve?: ReturnType<typeof typeWellCurve> }) {
   return (
     <div className="field-grid">
-      {fields.map((field) => (
-        <Input
-          key={field.id}
-          reviewed={reviewedInputId === field.id}
-          field={field}
-          options={inputOptions(manifest, field, inputs)}
-          help={isFluidUnit(manifest, field) && !(field.dependsOn ? inputs[field.dependsOn] : inputs.C5) ? "Choose a primary reservoir fluid first." : undefined}
-          value={inputs[field.id]}
-          setValue={(value) => setValue(field.id, value)}
-          numericDraft={numericDrafts[field.id]}
-          setNumericDraft={(raw) => setNumericDraft(field.id, raw)}
-          finishNumericDraft={(raw) => finishNumericDraft(field.id, raw)}
-          disabled={disabled}
-        />
-      ))}
+      {fields.map((field) => {
+        const presetValue = curve?.presetValues.get(field.id);
+        const isPreset = presetValue !== undefined;
+        let help: string | undefined;
+        if (curve?.selector.id === field.id) {
+          if (curve.playId === "G") help = "Enter your decline parameters below the reference table.";
+          else if (curve.presetValues.size) help = `Play ${curve.playId} uses the preset values below. Select G to enter a custom curve.`;
+        } else if (isFluidUnit(manifest, field) && !(field.dependsOn ? inputs[field.dependsOn] : inputs.C5)) {
+          help = "Choose a primary reservoir fluid first.";
+        }
+        return (
+          <Input
+            key={field.id}
+            reviewed={reviewedInputId === field.id}
+            field={isPreset ? { ...field, label: field.label.replace(/^custom (.)/i, (_, first: string) => first.toUpperCase()) } : field}
+            options={inputOptions(manifest, field, inputs)}
+            help={help}
+            value={presetValue ?? inputs[field.id]}
+            setValue={(value) => setValue(field.id, value)}
+            numericDraft={isPreset ? undefined : numericDrafts[field.id]}
+            setNumericDraft={(raw) => setNumericDraft(field.id, raw)}
+            finishNumericDraft={(raw) => finishNumericDraft(field.id, raw)}
+            disabled={disabled}
+            readOnly={isPreset}
+          />
+        );
+      })}
     </div>
   );
 }

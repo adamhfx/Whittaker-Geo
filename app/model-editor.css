@@ -62,6 +62,7 @@
 .model-input-matrix__tier { color:var(--muted); }
 .model-input-matrix__capacity { margin-top:5px; color:var(--ink); font-size:11px; font-weight:500; line-height:1.4; text-transform:none; letter-spacing:0; }
 .model-workbench .field-grid .model-field--reference { grid-column:1 / -1; min-width:0; }
+.model-workbench .field-grid .text-input[readonly] { background:var(--brand-wash); }
 .model-field-reference__jump { flex-shrink:0; color:var(--primary-dark); font-size:12px; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
 .model-field-reference { margin-top:16px; padding-top:16px; border-top:1px solid var(--line); }
 .model-field-reference h4 { margin:0 0 8px; font-size:14px; }
