@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { InputValues, LiveResult, Manifest } from "./types";
+import { typeWellCalculationInputs } from "./type-well-curve";
 
 export type EngineEvaluationFailureCode =
   | "connection_failed"
@@ -117,7 +118,7 @@ async function enginePayload(options: EvaluationOptions, maxLength: number): Pro
       method: "POST", cache: "no-store", redirect: "manual", signal: options.signal,
       headers: { "Content-Type": "application/json", "X-GeoFlow-Engine-Secret": options.secret },
       body: JSON.stringify({ calculatorId: options.manifest.id, version: options.manifest.version,
-        inputs: options.inputs, requesterId: options.requesterId }),
+        inputs: typeWellCalculationInputs(options.manifest, options.inputs), requesterId: options.requesterId }),
     });
   } catch (error) {
     // Keep request cancellation and the route's own timeout signal intact so
