@@ -34,6 +34,7 @@ import { initialInputs, validateInputs } from "@/lib/validation";
 import type {
   Calculation,
   Field,
+  FieldReferenceTable,
   InputValues,
   Manifest,
   Run,
@@ -1661,24 +1662,65 @@ function Input({
       {referenceTable && (
         <section className="model-field-reference" id={referenceTable.id} aria-labelledby={`${referenceTable.id}-title`}>
           <h4 id={`${referenceTable.id}-title`}>{referenceTable.title}</h4>
-          {referenceTable.description && <p className="small">{referenceTable.description}</p>}
-          <div className="model-field-reference__table-scroll">
-            <table className="table model-field-reference__table" aria-label={referenceTable.title}>
-              <thead>
-                <tr>{referenceTable.columns.map((column) => <th scope="col" key={column.key}>{column.label}</th>)}</tr>
-              </thead>
-              <tbody>
-                {referenceTable.rows.map((row, index) => (
-                  <tr key={row[referenceTable.columns[0].key] ?? index}>
-                    {referenceTable.columns.map((column) => <td key={column.key}>{row[column.key]}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ReferenceTable table={referenceTable} />
         </section>
       )}
     </div>
+  );
+}
+
+function ReferenceTable({
+  table,
+  currentPlay,
+}: {
+  table: FieldReferenceTable;
+  currentPlay?: InputValues[string];
+}) {
+  return (
+    <>
+      {table.description && <p className="small">{table.description}</p>}
+      <div className="model-field-reference__table-scroll">
+        <table className="table model-field-reference__table" aria-label={table.title}>
+          <thead>
+            <tr>{table.columns.map((column) => <th scope="col" key={column.key}>{column.label}</th>)}</tr>
+          </thead>
+          <tbody>
+            {table.rows.map((row, index) => (
+              <tr key={row[table.columns[0].key] ?? index} aria-current={currentPlay && row.playId === currentPlay ? true : undefined}>
+                {table.columns.map((column) => <td key={column.key}>{row[column.key]}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function TypeWellReference({ table, currentPlay }: { table: FieldReferenceTable; currentPlay?: InputValues[string] }) {
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    let scrollFrame = 0;
+    function revealLinkedReference() {
+      const details = disclosure.current;
+      if (!details || window.location.hash !== `#${table.id}`) return;
+      details.open = true;
+      cancelAnimationFrame(scrollFrame);
+      scrollFrame = requestAnimationFrame(() => details.scrollIntoView({ block: "start" }));
+    }
+    revealLinkedReference();
+    window.addEventListener("hashchange", revealLinkedReference);
+    return () => {
+      cancelAnimationFrame(scrollFrame);
+      window.removeEventListener("hashchange", revealLinkedReference);
+    };
+  }, [table.id]);
+
+  return (
+    <details ref={disclosure} id={table.id} className="model-field-reference model-type-well__reference">
+      <summary>{table.title}</summary>
+      <ReferenceTable table={table} currentPlay={currentPlay} />
+    </details>
   );
 }
 
@@ -1707,33 +1749,50 @@ function InputFieldGrid({
   disabled,
   curve,
 }: ManifestInputMatrixProps & { curve?: ReturnType<typeof typeWellCurve> }) {
+  const playSelector = fields.find((field) => field.id === curve?.selector.id && field.referenceTable);
+  const parameters = playSelector && curve ? fields.filter((field) => curve.parameters.has(field.id)) : [];
+
+  function renderField(field: Field) {
+    const presetValue = curve?.presetValues.get(field.id);
+    const isPreset = presetValue !== undefined;
+    let help: string | undefined;
+    if (curve?.selector.id === field.id) {
+      help = "Select G to enter a custom curve.";
+    } else if (isFluidUnit(manifest, field) && !(field.dependsOn ? inputs[field.dependsOn] : inputs.C5)) {
+      help = "Choose a primary reservoir fluid first.";
+    }
+    return (
+      <Input
+        key={field.id}
+        reviewed={reviewedInputId === field.id}
+        field={isPreset ? { ...field, label: field.label.replace(/^custom (.)/i, (_, first: string) => first.toUpperCase()) } : field}
+        options={inputOptions(manifest, field, inputs)}
+        help={help}
+        value={presetValue ?? inputs[field.id]}
+        setValue={(value) => setValue(field.id, value)}
+        numericDraft={isPreset ? undefined : numericDrafts[field.id]}
+        setNumericDraft={(raw) => setNumericDraft(field.id, raw)}
+        finishNumericDraft={(raw) => finishNumericDraft(field.id, raw)}
+        disabled={disabled}
+        readOnly={isPreset}
+      />
+    );
+  }
+
   return (
     <div className="field-grid">
       {fields.map((field) => {
-        const presetValue = curve?.presetValues.get(field.id);
-        const isPreset = presetValue !== undefined;
-        let help: string | undefined;
-        if (curve?.selector.id === field.id) {
-          if (curve.playId === "G") help = "Enter your decline parameters below the reference table.";
-          else if (curve.presetValues.size) help = `Play ${curve.playId} uses the preset values below. Select G to enter a custom curve.`;
-        } else if (isFluidUnit(manifest, field) && !(field.dependsOn ? inputs[field.dependsOn] : inputs.C5)) {
-          help = "Choose a primary reservoir fluid first.";
-        }
+        if (parameters.includes(field)) return null;
+        const reference = field === playSelector ? field.referenceTable : undefined;
+        if (!reference) return renderField(field);
         return (
-          <Input
-            key={field.id}
-            reviewed={reviewedInputId === field.id}
-            field={isPreset ? { ...field, label: field.label.replace(/^custom (.)/i, (_, first: string) => first.toUpperCase()) } : field}
-            options={inputOptions(manifest, field, inputs)}
-            help={help}
-            value={presetValue ?? inputs[field.id]}
-            setValue={(value) => setValue(field.id, value)}
-            numericDraft={isPreset ? undefined : numericDrafts[field.id]}
-            setNumericDraft={(raw) => setNumericDraft(field.id, raw)}
-            finishNumericDraft={(raw) => finishNumericDraft(field.id, raw)}
-            disabled={disabled}
-            readOnly={isPreset}
-          />
+          <div key={field.id} className="model-type-well">
+            {renderField({ ...field, referenceTable: undefined })}
+            <div className="model-type-well__parameters">
+              {parameters.map(renderField)}
+            </div>
+            <TypeWellReference table={reference} currentPlay={curve?.playId} />
+          </div>
         );
       })}
     </div>
