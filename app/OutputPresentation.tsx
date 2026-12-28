@@ -4,21 +4,13 @@ import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, Maximize2 } from "lucide-react";
 import type { LiveChart, LiveSummaryItem } from "@/lib/types";
 import { formatOutputValue } from "@/lib/live-calculation";
+import { chartSeriesColor } from "@/lib/chart-series-color";
 import "./output-presentation.css";
 
 type OutputPresentationProps = {
   summary?: LiveSummaryItem[];
   charts?: LiveChart[];
 };
-
-const SERIES_COLORS = [
-  "#002d43",
-  "#596238",
-  "#49778b",
-  "#b28b4c",
-  "#758b63",
-  "#8e6262",
-];
 
 /** Compact dashboard summary and chart view built from values already allowlisted by the worker. */
 export function OutputPresentation({ summary = [], charts = [] }: OutputPresentationProps) {
@@ -179,7 +171,7 @@ function ChartContents({ chart, expanded = false }: { chart: LiveChart; expanded
           <li key={`${series.name}-${index}`}>
             <span
               className="output-presentation__legend-swatch"
-              style={{ backgroundColor: SERIES_COLORS[index % SERIES_COLORS.length] }}
+              style={{ backgroundColor: chartSeriesColor(series.name, index) }}
               aria-hidden="true"
             />
             {series.name}
@@ -272,7 +264,7 @@ function ChartSvg({ chart, values, unit, expanded = false }: { chart: LiveChart;
                       key={segmentIndex}
                       points={points.map((point) => `${point.x},${point.y}`).join(" ")}
                       className="output-presentation__line"
-                      style={{ stroke: SERIES_COLORS[seriesIndex % SERIES_COLORS.length] }}
+                      style={{ stroke: chartSeriesColor(series.name, seriesIndex) }}
                     />
                   ))}
                   {series.values.map((point, pointIndex) =>
@@ -283,7 +275,7 @@ function ChartSvg({ chart, values, unit, expanded = false }: { chart: LiveChart;
                         cy={y(point)}
                         r="2.5"
                         className="output-presentation__point"
-                        style={{ fill: SERIES_COLORS[seriesIndex % SERIES_COLORS.length] }}
+                        style={{ fill: chartSeriesColor(series.name, seriesIndex) }}
                       >
                         <title>{`${series.name}, point ${pointIndex + 1}: ${formatChartValue(point, unit)}`}</title>
                       </circle>
@@ -308,7 +300,7 @@ function ChartSvg({ chart, values, unit, expanded = false }: { chart: LiveChart;
                       height={Math.max(1, Math.abs(valueY - baseline))}
                       rx="1.5"
                       className="output-presentation__bar"
-                      style={{ fill: SERIES_COLORS[seriesIndex % SERIES_COLORS.length] }}
+                      style={{ fill: chartSeriesColor(series.name, seriesIndex) }}
                     >
                       <title>{`${series.name}, point ${categoryIndex + 1}: ${formatChartValue(value, unit)}`}</title>
                     </rect>

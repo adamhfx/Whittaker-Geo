@@ -46,7 +46,7 @@ def write_compact_output(book, source, destination, view, hidden_columns, allowe
                           "text_wrap": isinstance(value, str)}
             if header:
                 properties.update(bold=True, text_wrap=True, bg_color="#002D43" if section else "#E8EDE0",
-                                  font_color="#FFFFFF" if section else "#002D43")
+                                  font_color="#FFFFFF" if section else "#002D43", align="center")
             elif output_row % 2:
                 properties["bg_color"] = "#F5F7F3"
             key = tuple(sorted(properties.items()))
@@ -62,8 +62,11 @@ def write_compact_output(book, source, destination, view, hidden_columns, allowe
                 destination.write_number(output_row, output_column, value, fmt)
             else:
                 raise ValueError("Invalid output value")
-        # Span header labels only across blank cells; no values are overwritten.
-        if section:
+        # Every heading spans its blank neighbors up to the next heading. Dense
+        # group rows (Capex, Opex, and fiscal groups) need the same treatment as
+        # sparse title rows. Work in compacted coordinates after hidden columns
+        # have been removed; never merge a populated result cell.
+        if header:
             for i, (c, value) in enumerate(values):
                 if not isinstance(value, str):
                     continue
@@ -72,9 +75,10 @@ def write_compact_output(book, source, destination, view, hidden_columns, allowe
                 if end > start:
                     destination.merge_range(output_row, start, output_row, end, value,
                         book.add_format({"font_name": "Calibri", "font_size": 11, "bold": True,
-                          "font_color": "#FFFFFF", "bg_color": "#002D43", "border": 1,
+                          "font_color": "#FFFFFF" if section else "#002D43",
+                          "bg_color": "#002D43" if section else "#E8EDE0", "border": 1,
                           "border_color": "#D5DFE2", "text_wrap": True, "valign": "vcenter",
-                          "num_format": source.cell(r, c).number_format}))
+                          "align": "center", "num_format": source.cell(r, c).number_format}))
     destination.freeze_panes(first_data or 0, 1 if year_columns else 0)
     if first_data:
         destination.repeat_rows(0, first_data - 1)

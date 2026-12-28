@@ -264,6 +264,32 @@ export default function App({ preview = false }: { preview?: boolean }) {
       setLoading(false);
     }
   }, [preview, request]);
+  async function refreshAfterDeletion() {
+    try {
+      const latest = await request("/api/bootstrap", { cache: "no-store" }) as Workspace;
+      if (latest.user.email !== workspace?.user.email) return;
+      const remaining = new Set(latest.calculations.map((item) => item.id));
+      try {
+        for (const item of workspace.calculations) {
+          if (!remaining.has(item.id)) sessionStorage.removeItem(`geoflow-draft:${workspace.user.email}:${item.id}`);
+        }
+      } catch { /* Optional browser storage does not block refreshing saved work. */ }
+      setWorkspace(latest);
+      if (selectedRun && !remaining.has(selectedRun.calculation_id)) setSelectedRun(null);
+      if (calculation && !remaining.has(calculation.id)) {
+        loadedEntity.current = "";
+        setCalculation(null);
+        setRuns([]);
+        setInputs({});
+        setNumericDrafts({});
+        setDirty(false);
+        setDraftKey("");
+        if (view === "editor" || view === "results") navigate({ view: "saved", preview: false });
+      }
+    } catch {
+      setError("The deletion completed, but the project list could not refresh. Reload to see your remaining saved calculations.");
+    }
+  }
   useEffect(() => {
     if (preview) return;
     refresh();
@@ -499,7 +525,13 @@ export default function App({ preview = false }: { preview?: boolean }) {
   }
   useEffect(() => {
     // The vertical editor uses one page scroller so the active worksheet starts in view.
-    inputPanelRef.current?.closest<HTMLElement>(".content--calculator-editor")?.scrollTo({ top: 0, behavior: "instant" });
+    const panel = inputPanelRef.current;
+    const scroller = panel?.closest<HTMLElement>(".content--calculator-editor");
+    if (scroller && scroller.scrollHeight > scroller.clientHeight + 1) {
+      scroller.scrollTo({ top: 0, behavior: "instant" });
+    } else {
+      panel?.scrollIntoView({ block: "start", behavior: "instant" });
+    }
   }, [group, inputView]);
 
   function selectInputSection(section: string) {
@@ -948,6 +980,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
               </div>}
               <div className="section-head">
                 <h2>Saved projects</h2>
+                {!preview && <button className="btn ghost" type="button" onClick={() => setView("settings")}>Manage saved calculations</button>}
               </div>
               <div className="card">
                 {workspace?.calculations.length ? (
@@ -1345,7 +1378,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
               </p>
             </>
           )}
-          {view === "settings" && workspace && <AccountSettings user={workspace.user} busy={busy} onModels={() => setView("models")} onSubscription={() => setView("billing")} onSignOut={signOut} />}
+          {view === "settings" && workspace && <AccountSettings user={workspace.user} busy={busy} onModels={() => setView("models")} onSubscription={() => setView("billing")} onSignOut={signOut} onDeleted={() => { void refreshAfterDeletion(); }} />}
           {view === "models" && workspace?.user.isAdmin && <AdminModels onBack={() => setView("overview")} />}
           </>}
         </div>

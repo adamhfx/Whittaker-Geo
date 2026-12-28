@@ -4,6 +4,7 @@ import math,zipfile
 import xml.etree.ElementTree as ET
 import xlsxwriter
 from openpyxl.utils.cell import coordinate_to_tuple
+from .chart_colors import production_series_color
 
 SHEETS=('CashFlowSummStRnt','DashboardStRnt')
 def rgb(color):
@@ -71,8 +72,9 @@ def export_results(source,result,target,layout=None):
         chart=book.add_chart({'type':kind})
         for i,(label,col) in enumerate(series):
             col_index=coordinate_to_tuple(col+'1')[1]-1
-            options={'name':label,'categories':['DashboardStRnt',6,29,35,29],'values':['DashboardStRnt',6,col_index,35,col_index],'line':{'color':colors[i%4],'width':2},'y2_axis':title=='Field production' and i==1}
-            if kind=='column':options['fill']={'color':colors[i%4]}
+            series_color=production_series_color(label) or colors[i%4]
+            options={'name':label,'categories':['DashboardStRnt',6,29,35,29],'values':['DashboardStRnt',6,col_index,35,col_index],'line':{'color':series_color,'width':2},'y2_axis':title=='Field production' and i==1}
+            if kind=='column':options['fill']={'color':series_color}
             chart.add_series(options)
         chart.set_title({'name':title});chart.set_x_axis({'name':'Project year'});chart.set_legend({'position':'bottom'})
         # Recreate placement from geometry only, never copy chart XML/formulas.

@@ -27,6 +27,7 @@ from xlsxwriter.utility import xl_range_abs, xl_rowcol_to_cell
 
 from .engine import ModelError, recalculate, validate_inputs
 from .private_storage import PrivateStorageError, get_private_file
+from .chart_colors import production_series_color
 
 MAX_TEMPLATE_BYTES = 20 * 1024 * 1024
 MAX_OUTPUT_CELLS = 15_000
@@ -727,12 +728,15 @@ def export_preview_results(
                         f"'{spec['sheet']}'!{xl_range_abs(start_row + 1, column, start_row + len(categories), column)}"
                     )
                     chart_formula_refs.extend((category_ref, value_ref))
+                    series_color = production_series_color(series["name"])
                     chart.add_series({
                         "name": series["name"],
                         "categories": [spec["sheet"], start_row + 1, category_column,
                                        start_row + len(categories), category_column],
                         "values": [spec["sheet"], start_row + 1, column,
                                    start_row + len(categories), column],
+                        **({"line": {"color": series_color}, "fill": {"color": series_color}}
+                           if series_color else {}),
                     })
 
                 if spec["anchorBounds"] is not None:

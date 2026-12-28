@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   DEFAULT_RETENTION_POLICY,
   MAX_RETENTION_AMOUNT,
@@ -62,6 +62,13 @@ export default function SavedCalculationSettings({ onDeleted }: SavedCalculation
   const [confirmExpired, setConfirmExpired] = useState<RetentionPolicy | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const confirmationHeading = useRef<HTMLHeadingElement>(null);
+  const retentionTrigger = useRef<HTMLButtonElement>(null);
+  const deletionTrigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (confirmDelete || confirmExpired) confirmationHeading.current?.focus();
+  }, [confirmDelete, confirmExpired]);
 
   async function refresh() {
     const [dataResponse, retentionResponse] = await Promise.all([
@@ -158,6 +165,7 @@ export default function SavedCalculationSettings({ onDeleted }: SavedCalculation
     } catch (cause) {
       const caught = cause as Error & { status?: number; expiredCount?: number };
       if (caught.status === 409 && caught.expiredCount && caught.expiredCount > 0) {
+        setConfirmDelete(false);
         setConfirmExpired(value);
         setExpiredCount(caught.expiredCount);
       } else {
@@ -218,7 +226,12 @@ export default function SavedCalculationSettings({ onDeleted }: SavedCalculation
           className="select saved-calculation-settings__mode"
           id="calculation-retention-mode"
           value={policy.enabled ? "after" : "keep"}
-          onChange={(event) => updatePolicy({ enabled: event.target.value === "after" })}
+          onChange={(event) => {
+            const enabled = event.target.value === "after";
+            updatePolicy({ enabled, ...(!enabled && !validRetentionPolicy(policy)
+              ? { amount: DEFAULT_RETENTION_POLICY.amount, unit: DEFAULT_RETENTION_POLICY.unit }
+              : {}) });
+          }}
           disabled={loading || busy}
         >
           <option value="keep">Keep until I delete</option>
@@ -270,21 +283,24 @@ export default function SavedCalculationSettings({ onDeleted }: SavedCalculation
 
       {policy.enabled && expiredCount > 0 && !confirmExpired && (
         <p className="saved-calculation-settings__notice" role="status">
-          {countLabel(expiredCount, "saved calculation")} has already passed the selected period and is waiting for cleanup.
+          {countLabel(expiredCount, "saved calculation")} {expiredCount === 1 ? "is" : "are"} older than the selected period. Save the setting to confirm removal.
         </p>
       )}
 
       {confirmExpired && (
         <div className="saved-calculation-settings__confirm" role="alertdialog" aria-modal="false" aria-labelledby="retention-confirm-title">
-          <h3 id="retention-confirm-title">Remove already expired calculations now?</h3>
+          <h3 id="retention-confirm-title" ref={confirmationHeading} tabIndex={-1}>Remove already expired calculations now?</h3>
           <p>
-            {countLabel(expiredCount, "saved calculation")} has already passed this period. Saving the policy will remove it now, together with its run history and linked exports.
+            {countLabel(expiredCount, "saved calculation")} {expiredCount === 1 ? "has" : "have"} already passed this period. Saving the policy will remove {expiredCount === 1 ? "it" : "them"} now, together with the run history and linked exports.
           </p>
           <div className="saved-calculation-settings__actions">
             <button className="btn primary" type="button" onClick={() => savePolicy(confirmExpired, true)} disabled={busy}>
               {busy ? "Saving…" : "Save and remove expired calculations"}
             </button>
-            <button className="btn" type="button" onClick={() => setConfirmExpired(null)} disabled={busy}>
+            <button className="btn" type="button" onClick={() => {
+              setConfirmExpired(null);
+              requestAnimationFrame(() => retentionTrigger.current?.focus());
+            }} disabled={busy}>
               Cancel
             </button>
           </div>
@@ -295,6 +311,7 @@ export default function SavedCalculationSettings({ onDeleted }: SavedCalculation
         {!confirmExpired && (
           <button
             className="btn primary"
+            ref={retentionTrigger}
             type="button"
             onClick={() => savePolicy(policy)}
             disabled={loading || busy || !policyValid}
@@ -304,8 +321,9 @@ export default function SavedCalculationSettings({ onDeleted }: SavedCalculation
         )}
         <button
           className="btn danger-outline"
+          ref={deletionTrigger}
           type="button"
-          onClick={() => setConfirmDelete(true)}
+          onClick={() => { setConfirmExpired(null); setConfirmDelete(true); }}
           disabled={loading || busy || counts.calculationCount === 0}
         >
           Delete all saved calculations
@@ -314,16 +332,19 @@ export default function SavedCalculationSettings({ onDeleted }: SavedCalculation
 
       {confirmDelete && (
         <div className="saved-calculation-settings__confirm saved-calculation-settings__confirm--delete" role="alertdialog" aria-modal="false" aria-labelledby="delete-calculations-title">
-          <h3 id="delete-calculations-title">Delete every saved calculation?</h3>
+          <h3 id="delete-calculations-title" ref={confirmationHeading} tabIndex={-1}>Delete every saved calculation?</h3>
           <p>
             This permanently deletes {deletionSummary(counts)}, including all saved inputs, run history, queued jobs, and linked export files.
           </p>
           <p className="small">This does not change your automatic deletion preference.</p>
           <div className="saved-calculation-settings__actions">
             <button className="btn danger" type="button" onClick={deleteAll} disabled={busy}>
-              {busy ? "Deleting…" : "Delete all saved calculations"}
+              {busy ? "Deleting…" : `Permanently delete ${countLabel(counts.calculationCount, "calculation")}`}
             </button>
-            <button className="btn" type="button" onClick={() => setConfirmDelete(false)} disabled={busy}>
+            <button className="btn" type="button" onClick={() => {
+              setConfirmDelete(false);
+              requestAnimationFrame(() => deletionTrigger.current?.focus());
+            }} disabled={busy}>
               Cancel
             </button>
           </div>
