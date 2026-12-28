@@ -46,6 +46,18 @@ import AdminModels from "./AdminModels";
 import { changeInput, inputOptions, isFluidUnit, optionLabel } from "@/lib/input-options";
 import { typeWellCurve } from "@/lib/type-well-curve";
 import { isLiveCalculationResult } from "@/lib/live-calculation";
+import {
+  buildWorksheetInputSections,
+  calculatorInputViewFromStorage,
+  CALCULATOR_INPUT_VIEW_STORAGE_KEY,
+  type CalculatorInputView,
+} from "@/lib/calculator-input-view";
+import {
+  formatInputNumber,
+  inputPrecisionHint,
+  parseInputNumber,
+  usesGroupedInputFormat,
+} from "@/lib/input-number-format";
 type CatalogItem = {
   id: string;
   name: string;
@@ -173,10 +185,22 @@ export default function App({ preview = false }: { preview?: boolean }) {
     [selectedRun, setSelectedRun] = useState<Run | null>(null),
     [modal, setModal] = useState(false),
     [chosen, setChosen] = useState("state-rent");
+  const [inputView, setInputView] = useState<CalculatorInputView>("form");
+  const [inputViewLoaded, setInputViewLoaded] = useState(false);
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
     [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    let stored: string | null = null;
+    try { stored = window.localStorage.getItem(CALCULATOR_INPUT_VIEW_STORAGE_KEY); } catch {}
+    setInputView(calculatorInputViewFromStorage(stored));
+    setInputViewLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!inputViewLoaded) return;
+    try { window.localStorage.setItem(CALCULATOR_INPUT_VIEW_STORAGE_KEY, inputView); } catch {}
+  }, [inputView, inputViewLoaded]);
   const currentEditorEntity = currentRoute?.view === "editor"
     ? (preview ? "preview" : workspace?.user.email || "") + ":" +
       (currentRoute.calculationId || `new:${currentRoute.calculatorId}:${currentRoute.mode || "blank"}`)
@@ -474,9 +498,9 @@ export default function App({ preview = false }: { preview?: boolean }) {
     navigate({ view: "editor", preview, calculationId: c.id });
   }
   useEffect(() => {
-    // Start the newly selected inputs at the top of their own pane, without moving the page.
-    inputPanelRef.current?.scrollTo({ top: 0, behavior: "instant" });
-  }, [group]);
+    // The vertical editor uses one page scroller so the active worksheet starts in view.
+    inputPanelRef.current?.closest<HTMLElement>(".content--calculator-editor")?.scrollTo({ top: 0, behavior: "instant" });
+  }, [group, inputView]);
 
   function selectInputSection(section: string) {
     if (!currentRoute || group === section) return;
@@ -521,19 +545,11 @@ export default function App({ preview = false }: { preview?: boolean }) {
   }
   function updateNumericDraft(id: string, rawValue: string) {
     setNumericDrafts((old) => ({ ...old, [id]: rawValue }));
-    const trimmed = rawValue.trim();
-    if (!trimmed) {
-      updateInput(id, null);
-      return;
-    }
-    const isDecimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed);
-    const parsed = Number(trimmed);
-    updateInput(id, isDecimal && Number.isFinite(parsed) ? parsed : rawValue);
+    const parsed = parseInputNumber(rawValue);
+    updateInput(id, parsed === undefined ? rawValue : parsed);
   }
   function finishNumericDraft(id: string, rawValue: string) {
-    const trimmed = rawValue.trim();
-    const isDecimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed);
-    if (!trimmed || (isDecimal && Number.isFinite(Number(trimmed)))) {
+    if (parseInputNumber(rawValue) !== undefined) {
       setNumericDrafts((old) => {
         if (!(id in old)) return old;
         const next = { ...old };
@@ -1077,18 +1093,30 @@ export default function App({ preview = false }: { preview?: boolean }) {
                   be available after approval.
                 </div>
               )}
-              <nav className="calculator-section-nav" aria-label="Input sections">
-                {manifest.groups.map((g) => (
-                  <button
-                    key={g.id}
-                    className={g.id === group ? "active" : ""}
-                    aria-current={g.id === group ? "true" : undefined}
-                    onClick={() => selectInputSection(g.id)}
-                  >
-                    {g.name}
-                  </button>
-                ))}
-              </nav>
+              <div className="calculator-input-view-bar">
+                <div className="calculator-input-view-bar__controls">
+                  <span className="calculator-input-view-bar__label">Input layout</span>
+                  <div className="calculator-input-view-switch" role="group" aria-label="Calculator input layout">
+                    <button type="button" aria-pressed={inputView === "form"} className={inputView === "form" ? "active" : ""} onClick={() => setInputView("form")}>Form</button>
+                    <button type="button" aria-pressed={inputView === "spreadsheet"} className={inputView === "spreadsheet" ? "active" : ""} onClick={() => setInputView("spreadsheet")}>Spreadsheet</button>
+                  </div>
+                </div>
+                <p>{inputView === "spreadsheet" ? "Workbook-style sections with the same editable inputs and live results." : "One clear input column with the same worksheet sections and live results."}</p>
+              </div>
+              {inputView === "form" && (
+                <nav className="calculator-section-nav" aria-label="Input sections">
+                  {manifest.groups.map((g) => (
+                    <button
+                      key={g.id}
+                      className={g.id === group ? "active" : ""}
+                      aria-current={g.id === group ? "true" : undefined}
+                      onClick={() => selectInputSection(g.id)}
+                    >
+                      {g.name}
+                    </button>
+                  ))}
+                </nav>
+              )}
               <div className={manifest.outputViews?.length ? "model-workbench" : undefined}>
               <div className="form-layout" id="calculator-input-panel" ref={inputPanelRef}>
                 <section className="card group-card">
@@ -1106,6 +1134,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
                       setNumericDraft={updateNumericDraft}
                       finishNumericDraft={finishNumericDraft}
                       disabled={!editable}
+                      worksheet={inputView === "spreadsheet"}
                     />
                   ) : group === "costs" ? (
                     <CostSchedule
@@ -1118,6 +1147,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
                       finishNumericDraft={finishNumericDraft}
                       disabled={!editable}
                       manifest={manifest}
+                      worksheet={inputView === "spreadsheet"}
                     />
                   ) : group === "facilities" ? (
                     <FacilitiesSchedule
@@ -1130,6 +1160,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
                       finishNumericDraft={finishNumericDraft}
                       disabled={!editable}
                       manifest={manifest}
+                      worksheet={inputView === "spreadsheet"}
                     />
                   ) : (
                     <InputFieldGrid
@@ -1143,6 +1174,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
                       finishNumericDraft={finishNumericDraft}
                       disabled={!editable}
                       curve={curve}
+                      worksheet={inputView === "spreadsheet"}
                     />
                   )}
                   <InputFeedback specs={(manifest.inputFeedback ?? []).filter(item=>item.group===group)}
@@ -1151,6 +1183,21 @@ export default function App({ preview = false }: { preview?: boolean }) {
                   <p className="small" style={{ marginTop: 24 }}>
                     Project amounts use USD.
                   </p>
+                  {inputView === "spreadsheet" && (
+                    <nav className="calculator-section-nav calculator-section-nav--worksheet" aria-label="Input worksheet tabs">
+                      {manifest.groups.map((g) => (
+                        <button
+                          type="button"
+                          key={g.id}
+                          className={g.id === group ? "active" : ""}
+                          aria-current={g.id === group ? "true" : undefined}
+                          onClick={() => selectInputSection(g.id)}
+                        >
+                          {g.name}
+                        </button>
+                      ))}
+                    </nav>
+                  )}
                 </section>
               </div>
               {manifest.outputViews?.length ? <aside className="model-live-panel">
@@ -1592,6 +1639,8 @@ function Input({
   finishNumericDraft?: (rawValue: string) => void;
 }) {
   const referenceTable = f.referenceTable;
+  const [numberFocused, setNumberFocused] = useState(false);
+  const precisionHint = f.type === "number" ? inputPrecisionHint(f, value) : undefined;
   return (
     <div className={"field" + (reviewed ? " model-input-review" : "") + (referenceTable ? " model-field--reference" : "")} id={"input-review-" + f.id} tabIndex={-1}>
       {!compact && (
@@ -1641,7 +1690,10 @@ function Input({
         </select>
       ) : (
         <input
-          aria-describedby={reviewed ? "input-review-note-" + f.id : undefined}
+          aria-describedby={[
+            reviewed && "input-review-note-" + f.id,
+            help && "input-help-" + f.id,
+          ].filter(Boolean).join(" ") || undefined}
           id={"f-" + f.id}
           aria-label={compact ? ariaLabel ?? f.label + " year " + f.year : undefined}
           className="text-input"
@@ -1649,16 +1701,23 @@ function Input({
           readOnly={readOnly}
           type="text"
           inputMode={f.type === "number" ? "decimal" : undefined}
-          value={f.type === "number" ? numericDraft ?? value ?? "" : value ?? ""}
+          value={f.type === "number"
+            ? numericDraft ?? (usesGroupedInputFormat(f) && !numberFocused ? formatInputNumber(f, value) : value ?? "")
+            : value ?? ""}
+          onFocus={f.type === "number" ? () => setNumberFocused(true) : undefined}
           onChange={(e) => {
             if (f.type === "number") setNumericDraft?.(e.target.value);
             else setValue(e.target.value === "" ? null : e.target.value);
           }}
-          onBlur={f.type === "number" ? (e) => finishNumericDraft?.(e.target.value) : undefined}
+          onBlur={f.type === "number" ? (e) => {
+            finishNumericDraft?.(e.target.value);
+            setNumberFocused(false);
+          } : undefined}
         />
       )}
       {reviewed && <p id={"input-review-note-" + f.id} className="model-input-review__note">Changed since the last successful calculation.</p>}
       {help && <p id={"input-help-" + f.id} className="small">{help}</p>}
+      {precisionHint && <p className="small model-input-precision-hint">{precisionHint}</p>}
       {referenceTable && (
         <section className="model-field-reference" id={referenceTable.id} aria-labelledby={`${referenceTable.id}-title`}>
           <h4 id={`${referenceTable.id}-title`}>{referenceTable.title}</h4>
@@ -1687,7 +1746,7 @@ function ReferenceTable({
           <tbody>
             {table.rows.map((row, index) => (
               <tr key={row[table.columns[0].key] ?? index} aria-current={currentPlay && row.playId === currentPlay ? true : undefined}>
-                {table.columns.map((column) => <td key={column.key}>{row[column.key]}</td>)}
+                {table.columns.map((column) => <td key={column.key} data-label={column.label}>{row[column.key]}</td>)}
               </tr>
             ))}
           </tbody>
@@ -1717,7 +1776,7 @@ function TypeWellReference({ table, currentPlay }: { table: FieldReferenceTable;
   }, [table.id]);
 
   return (
-    <details ref={disclosure} id={table.id} className="model-field-reference model-type-well__reference">
+    <details ref={disclosure} id={table.id} className="model-field-reference model-type-well__reference" open>
       <summary>{table.title}</summary>
       <ReferenceTable table={table} currentPlay={currentPlay} />
     </details>
@@ -1737,6 +1796,151 @@ type InputMatrixProps = {
 
 type ManifestInputMatrixProps = InputMatrixProps & { manifest: Manifest };
 
+function inputPresentation(
+  field: Field,
+  manifest: Manifest,
+  inputs: InputValues,
+  curve?: ReturnType<typeof typeWellCurve>,
+) {
+  const presetValue = curve?.presetValues.get(field.id);
+  const readOnly = presetValue !== undefined;
+  let help: string | undefined;
+  if (curve?.selector.id === field.id) {
+    help = "Select G to enter a custom curve.";
+  } else if (isFluidUnit(manifest, field) && !(field.dependsOn ? inputs[field.dependsOn] : inputs.C5)) {
+    help = "Choose a primary reservoir fluid first.";
+  }
+  return {
+    field: readOnly
+      ? { ...field, label: field.label.replace(/^custom (.)/i, (_, first: string) => first.toUpperCase()) }
+      : field,
+    value: readOnly ? presetValue : inputs[field.id],
+    readOnly,
+    options: inputOptions(manifest, field, inputs),
+    help,
+  };
+}
+
+function WorksheetInputRows({
+  rows,
+  inputs,
+  manifest,
+  reviewedInputId,
+  numericDrafts,
+  setValue,
+  setNumericDraft,
+  finishNumericDraft,
+  disabled,
+  curve,
+  heading = "Assumption and input",
+}: {
+  rows: { rowNumber: number; field: Field; value: InputValues[string]; readOnly: boolean }[];
+  inputs: InputValues;
+  manifest?: Manifest;
+  reviewedInputId?: string | null;
+  numericDrafts: Record<string, string>;
+  setValue: (id: string, value: string | number | null) => void;
+  setNumericDraft: (id: string, rawValue: string) => void;
+  finishNumericDraft: (id: string, rawValue: string) => void;
+  disabled: boolean;
+  curve?: ReturnType<typeof typeWellCurve>;
+  heading?: string;
+}) {
+  if (!rows.length) return null;
+  return (
+    <div className="worksheet-input-table-wrap">
+      <table className="table worksheet-input-table" aria-label={heading}>
+        <thead>
+          <tr><th scope="col" className="worksheet-input-table__number-heading">Row</th><th scope="col">{heading}</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const presentation = manifest
+              ? inputPresentation(row.field, manifest, inputs, curve)
+              : { field: row.field, options: row.field.options ?? [], help: undefined };
+            const field = row.field.referenceTable
+              ? { ...presentation.field, referenceTable: undefined }
+              : presentation.field;
+            return (
+              <tr key={row.field.id} className={reviewedInputId === row.field.id ? "model-input-review" : undefined}>
+                <th scope="row" className="worksheet-input-table__number">{row.rowNumber}</th>
+                <td>
+                  <div className="worksheet-input-table__cell">
+                    <div className="worksheet-input-table__field-heading">
+                      <label className="worksheet-input-table__field-label" htmlFor={"f-" + field.id}>{field.label}</label>
+                      {field.unit && <span className="worksheet-input-table__unit">{field.unit}</span>}
+                      {row.field.help && <HelpDialog {...row.field.help} triggerLabel={`Help for ${row.field.label}`} />}
+                    </div>
+                    <Input
+                      field={field}
+                      value={row.value}
+                      setValue={(value) => setValue(row.field.id, value)}
+                      disabled={disabled}
+                      compact
+                      reviewed={reviewedInputId === row.field.id}
+                      ariaLabel={field.label}
+                      options={presentation.options}
+                      help={presentation.help}
+                      numericDraft={row.readOnly ? undefined : numericDrafts[row.field.id]}
+                      setNumericDraft={(raw) => setNumericDraft(row.field.id, raw)}
+                      finishNumericDraft={(raw) => finishNumericDraft(row.field.id, raw)}
+                      readOnly={row.readOnly}
+                    />
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function WorksheetInputGrid({
+  groupId,
+  fields,
+  manifest,
+  reviewedInputId,
+  inputs,
+  setValue,
+  numericDrafts,
+  setNumericDraft,
+  finishNumericDraft,
+  disabled,
+  curve,
+}: ManifestInputMatrixProps & { groupId: string; curve?: ReturnType<typeof typeWellCurve> }) {
+  const sections = buildWorksheetInputSections(groupId, fields, inputs, curve?.presetValues);
+  const referenceField = fields.find((field) => field.id === curve?.selector.id && field.referenceTable);
+  const reference = referenceField?.referenceTable;
+  return (
+    <div className="worksheet-input-grid">
+      {sections.map((section) => {
+        const followsPlaySelector = !!reference && section.rows.some((row) => row.field.id === referenceField?.id);
+        return (
+          <section className="worksheet-input-grid__section" key={section.id} aria-labelledby={`${section.id}-title`}>
+            <h4 className="worksheet-input-grid__section-title" id={`${section.id}-title`}>{section.title}</h4>
+            <WorksheetInputRows
+              rows={section.rows}
+              inputs={inputs}
+              manifest={manifest}
+              reviewedInputId={reviewedInputId}
+              numericDrafts={numericDrafts}
+              setValue={setValue}
+              setNumericDraft={setNumericDraft}
+              finishNumericDraft={finishNumericDraft}
+              disabled={disabled}
+              curve={curve}
+              heading="Assumption, unit and input"
+            />
+            {followsPlaySelector && reference && <TypeWellReference table={reference} currentPlay={curve?.playId} />}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 function InputFieldGrid({
   fields,
   manifest,
@@ -1748,36 +1952,46 @@ function InputFieldGrid({
   finishNumericDraft,
   disabled,
   curve,
-}: ManifestInputMatrixProps & { curve?: ReturnType<typeof typeWellCurve> }) {
+  worksheet = false,
+}: ManifestInputMatrixProps & { curve?: ReturnType<typeof typeWellCurve>; worksheet?: boolean }) {
   const playSelector = fields.find((field) => field.id === curve?.selector.id && field.referenceTable);
   const parameters = playSelector && curve ? fields.filter((field) => curve.parameters.has(field.id)) : [];
 
   function renderField(field: Field) {
-    const presetValue = curve?.presetValues.get(field.id);
-    const isPreset = presetValue !== undefined;
-    let help: string | undefined;
-    if (curve?.selector.id === field.id) {
-      help = "Select G to enter a custom curve.";
-    } else if (isFluidUnit(manifest, field) && !(field.dependsOn ? inputs[field.dependsOn] : inputs.C5)) {
-      help = "Choose a primary reservoir fluid first.";
-    }
+    const presentation = inputPresentation(field, manifest, inputs, curve);
     return (
       <Input
         key={field.id}
         reviewed={reviewedInputId === field.id}
-        field={isPreset ? { ...field, label: field.label.replace(/^custom (.)/i, (_, first: string) => first.toUpperCase()) } : field}
-        options={inputOptions(manifest, field, inputs)}
-        help={help}
-        value={presetValue ?? inputs[field.id]}
+        field={presentation.field}
+        options={presentation.options}
+        help={presentation.help}
+        value={presentation.value}
         setValue={(value) => setValue(field.id, value)}
-        numericDraft={isPreset ? undefined : numericDrafts[field.id]}
+        numericDraft={presentation.readOnly ? undefined : numericDrafts[field.id]}
         setNumericDraft={(raw) => setNumericDraft(field.id, raw)}
         finishNumericDraft={(raw) => finishNumericDraft(field.id, raw)}
         disabled={disabled}
-        readOnly={isPreset}
+        readOnly={presentation.readOnly}
       />
     );
   }
+
+  if (worksheet) return (
+    <WorksheetInputGrid
+      groupId={fields[0]?.group ?? "inputs"}
+      fields={fields}
+      manifest={manifest}
+      inputs={inputs}
+      reviewedInputId={reviewedInputId}
+      numericDrafts={numericDrafts}
+      setValue={setValue}
+      setNumericDraft={setNumericDraft}
+      finishNumericDraft={finishNumericDraft}
+      disabled={disabled}
+      curve={curve}
+    />
+  );
 
   return (
     <div className="field-grid">
@@ -1799,47 +2013,6 @@ function InputFieldGrid({
   );
 }
 
-function MatrixInput({
-  field,
-  reviewed,
-  value,
-  options,
-  numericDraft,
-  setValue,
-  setNumericDraft,
-  finishNumericDraft,
-  disabled,
-}: {
-  field: Field;
-  reviewed: boolean;
-  value: InputValues[string];
-  options?: string[];
-  numericDraft?: string;
-  setValue: (value: string | number | null) => void;
-  setNumericDraft: (rawValue: string) => void;
-  finishNumericDraft: (rawValue: string) => void;
-  disabled: boolean;
-}) {
-  return (
-    <div className="model-input-matrix__cell-control">
-      <Input
-        field={field}
-        value={value}
-        setValue={setValue}
-        disabled={disabled}
-        compact
-        reviewed={reviewed}
-        ariaLabel={field.label}
-        options={options}
-        numericDraft={numericDraft}
-        setNumericDraft={setNumericDraft}
-        finishNumericDraft={finishNumericDraft}
-      />
-      {field.help && <HelpDialog {...field.help} triggerLabel={`Help for ${field.label}`} />}
-    </div>
-  );
-}
-
 function InputParameterTable({
   fields,
   heading,
@@ -1853,42 +2026,31 @@ function InputParameterTable({
   disabled,
 }: ManifestInputMatrixProps & { heading: string }) {
   if (!fields.length) return null;
+  const rows = fields.map((field, index) => ({
+    rowNumber: index + 1,
+    field,
+    value: inputs[field.id],
+    readOnly: false,
+  }));
   return (
-    <div className="table-scroll model-input-table model-input-table--parameters">
-      <table className="table model-input-matrix__table" aria-label={heading}>
-        <thead>
-          <tr><th scope="col">{heading}</th><th scope="col">Input value</th></tr>
-        </thead>
-        <tbody>
-          {fields.map((field) => (
-            <tr key={field.id}>
-              <th scope="row">
-                <span>{field.label}</span>
-                <span className="model-input-matrix__unit">{field.unit}</span>
-              </th>
-              <td>
-                <MatrixInput
-                  field={field}
-                  reviewed={reviewedInputId === field.id}
-                  value={inputs[field.id]}
-                  options={inputOptions(manifest, field, inputs)}
-                  numericDraft={numericDrafts[field.id]}
-                  setValue={(value) => setValue(field.id, value)}
-                  setNumericDraft={(raw) => setNumericDraft(field.id, raw)}
-                  finishNumericDraft={(raw) => finishNumericDraft(field.id, raw)}
-                  disabled={disabled}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <WorksheetInputRows
+      rows={rows}
+      inputs={inputs}
+      manifest={manifest}
+      reviewedInputId={reviewedInputId}
+      numericDrafts={numericDrafts}
+      setValue={setValue}
+      setNumericDraft={setNumericDraft}
+      finishNumericDraft={finishNumericDraft}
+      disabled={disabled}
+      heading={heading}
+    />
   );
 }
 
 function CostCurveTable({
   fields,
+  manifest,
   label,
   reviewedInputId,
   inputs,
@@ -1897,46 +2059,31 @@ function CostCurveTable({
   setNumericDraft,
   finishNumericDraft,
   disabled,
-}: InputMatrixProps & { label: string }) {
+}: ManifestInputMatrixProps & { label: string }) {
   if (!fields.length) return null;
-  const referencePoint = (field: Field) => field.label.match(/\bat\s+(.+)$/i)?.[1] ?? field.label;
+  const rows = fields.map((field, index) => ({
+    rowNumber: index + 1,
+    field,
+    value: inputs[field.id],
+    readOnly: false,
+  }));
   return (
-    <div className="table-scroll model-input-table model-input-table--cost-curve">
-      <table className="table model-input-matrix__table" aria-label={`${label} by reference point`}>
-        <thead>
-          <tr>
-            <th scope="col">Reference point</th>
-            {fields.map((field) => <th scope="col" key={field.id}>{referencePoint(field)}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row">
-              <span>{label}</span>
-              <span className="model-input-matrix__unit">{fields[0].unit}</span>
-            </th>
-            {fields.map((field) => (
-              <td key={field.id}>
-                <MatrixInput
-                  field={field}
-                  reviewed={reviewedInputId === field.id}
-                  value={inputs[field.id]}
-                  setValue={(value) => setValue(field.id, value)}
-                  numericDraft={numericDrafts[field.id]}
-                  setNumericDraft={(raw) => setNumericDraft(field.id, raw)}
-                  finishNumericDraft={(raw) => finishNumericDraft(field.id, raw)}
-                  disabled={disabled}
-                />
-              </td>
-            ))}
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <WorksheetInputRows
+      rows={rows}
+      inputs={inputs}
+      manifest={manifest}
+      reviewedInputId={reviewedInputId}
+      numericDrafts={numericDrafts}
+      setValue={setValue}
+      setNumericDraft={setNumericDraft}
+      finishNumericDraft={finishNumericDraft}
+      disabled={disabled}
+      heading={`${label} · ${fields[0].unit}`}
+    />
   );
 }
 
-function CostSchedule(props: ManifestInputMatrixProps) {
+function CostSchedule(props: ManifestInputMatrixProps & { worksheet?: boolean }) {
   const vertical = props.fields
       .filter((field) => /^Vertical drilling unit cost at /i.test(field.label))
       .sort((a, b) => referenceValue(a.label) - referenceValue(b.label)),
@@ -1949,7 +2096,7 @@ function CostSchedule(props: ManifestInputMatrixProps) {
   return (
     <>
       <p className="subtitle model-input-matrix__intro">
-        Reference depths and lateral lengths run across each row; enter the unit cost at each point.
+        Enter one unit cost for each vertical-depth and lateral-length reference point.
       </p>
       <div className="model-input-matrix__section">
         <h4 className="model-input-matrix__section-title">Vertical drilling</h4>
@@ -1969,7 +2116,7 @@ function referenceValue(label: string) {
   return match ? Number(match[1].replace(/,/g, "")) : 0;
 }
 
-function FacilitiesSchedule(props: ManifestInputMatrixProps) {
+function FacilitiesSchedule(props: ManifestInputMatrixProps & { worksheet?: boolean }) {
   const parsed = props.fields.flatMap((field) => {
     const match = field.label.match(/^(Gas|Oil) facilities tier (\d+) — (.+)$/i);
     return match ? [{ field, product: match[1].toLowerCase(), tier: Number(match[2]), component: match[3] }] : [];
@@ -1979,71 +2126,44 @@ function FacilitiesSchedule(props: ManifestInputMatrixProps) {
   return (
     <>
       <p className="subtitle model-input-matrix__intro">
-        Set annual capacity and capital by tier. Each tier heading repeats its current capacity for quick comparison.
+        Set annual capacity and capital by tier. Expand a tier to edit its capacity and component costs.
       </p>
       {(["gas", "oil"] as const).map((product) => {
         const productFields = parsed.filter((item) => item.product === product);
         if (!productFields.length) return null;
         const tiers = Array.from(new Set(productFields.map((item) => item.tier))).sort((a, b) => a - b);
-        const components = Array.from(new Set(productFields.map((item) => item.component)));
         const productName = product === "gas" ? "Gas facilities" : "Oil facilities";
         return (
           <section className="model-input-matrix__section" key={product} aria-label={productName}>
             <h4 className="model-input-matrix__section-title">{productName}</h4>
-            <div className="table-scroll model-input-table model-input-table--facilities">
-              <table className="table model-input-matrix__table" aria-label={`${productName} capex by tier`}>
-                <thead>
-                  <tr>
-                    <th scope="col">Facility component</th>
-                    {tiers.map((tier) => {
-                      const capacity = productFields.find((item) => item.tier === tier && item.component === "Design capacity")?.field;
-                      const draft = capacity ? props.numericDrafts[capacity.id] : undefined;
-                      const value = capacity ? draft ?? props.inputs[capacity.id] : undefined;
-                      const valueText = value == null || String(value).trim() === "" || !Number.isFinite(Number(value))
-                        ? "Capacity not set"
-                        : `Capacity ${value} ${capacity?.unit ?? ""}`;
-                      return (
-                        <th scope="col" key={tier}>
-                          <span className="model-input-matrix__tier">Tier {tier}</span>
-                          <span className="model-input-matrix__capacity">{valueText}</span>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody>
-                  {components.map((component) => {
-                    const first = productFields.find((item) => item.component === component)!.field;
-                    return (
-                      <tr key={component}>
-                        <th scope="row">
-                          <span>{component}</span>
-                          <span className="model-input-matrix__unit">{first.unit}</span>
-                        </th>
-                        {tiers.map((tier) => {
-                          const field = productFields.find((item) => item.tier === tier && item.component === component)?.field;
-                          return (
-                            <td key={tier}>
-                              {field && (
-                                <MatrixInput
-                                  field={field}
-                                  reviewed={props.reviewedInputId === field.id}
-                                  value={props.inputs[field.id]}
-                                  setValue={(value) => props.setValue(field.id, value)}
-                                  numericDraft={props.numericDrafts[field.id]}
-                                  setNumericDraft={(raw) => props.setNumericDraft(field.id, raw)}
-                                  finishNumericDraft={(raw) => props.finishNumericDraft(field.id, raw)}
-                                  disabled={props.disabled}
-                                />
-                              )}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="worksheet-tier-list">
+              {tiers.map((tier, tierIndex) => {
+                const tierFields = productFields.filter((item) => item.tier === tier).map((item) => item.field);
+                const capacity = tierFields.find((field) => /design capacity/i.test(field.label));
+                const draft = capacity ? props.numericDrafts[capacity.id] : undefined;
+                const value = capacity ? draft ?? props.inputs[capacity.id] : undefined;
+                const capacityText = value == null || String(value).trim() === ""
+                  ? "Capacity not set"
+                  : `Capacity ${capacity ? formatInputNumber(capacity, value) : String(value)} ${capacity?.unit ?? ""}`;
+                const rows = buildWorksheetInputSections("facilities", tierFields, props.inputs).flatMap((section) => section.rows);
+                return (
+                  <details className="worksheet-disclosure worksheet-disclosure--tier" key={tier} open={tierIndex === 0}>
+                    <summary><span>Tier {tier}</span><span className="worksheet-disclosure__detail">{capacityText}</span></summary>
+                    <WorksheetInputRows
+                      rows={rows}
+                      inputs={props.inputs}
+                      manifest={props.manifest}
+                      reviewedInputId={props.reviewedInputId}
+                      numericDrafts={props.numericDrafts}
+                      setValue={props.setValue}
+                      setNumericDraft={props.setNumericDraft}
+                      finishNumericDraft={props.finishNumericDraft}
+                      disabled={props.disabled}
+                      heading={`${productName} tier ${tier} assumptions`}
+                    />
+                  </details>
+                );
+              })}
             </div>
           </section>
         );
@@ -2062,6 +2182,7 @@ function Schedule({
   setNumericDraft,
   finishNumericDraft,
   disabled,
+  worksheet = false,
 }: {
   fields: Field[];
   reviewedInputId?: string | null;
@@ -2071,66 +2192,37 @@ function Schedule({
   setNumericDraft: (id: string, rawValue: string) => void;
   finishNumericDraft: (id: string, rawValue: string) => void;
   disabled: boolean;
+  worksheet?: boolean;
 }) {
-  const years = Array.from(new Set(fields.map((f) => f.year!))).sort(
-      (a, b) => a - b,
-    ),
-    rows = Array.from(new Set(fields.map((f) => f.scheduleRow!)));
+  const years = Array.from(new Set(fields.map((field) => field.year!))).sort((a, b) => a - b);
   return (
     <>
       <p className="subtitle" style={{ marginBottom: 16 }}>
         Project years match the calculation timeline. Select exactly one
-        facilities completion year. Blank numeric schedule cells are treated as
-        zero.
+        facilities completion year. Blank numeric schedule cells are treated as zero. Expand a year to edit its activities.
       </p>
-      <div className="table-scroll model-input-table schedule">
-        <table className="table model-input-matrix__table" aria-label="Development schedule by year">
-          <thead>
-            <tr>
-              <th scope="col">Activity</th>
-              {years.map((y) => (
-                <th scope="col" key={y}>Year {y}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => {
-              const first = fields.find((f) => f.scheduleRow === r)!;
-              return (
-                <tr key={r}>
-                  <th scope="row">
-                    <div className="model-field-heading"><span>{first.label}</span>
-                      {first.help && <HelpDialog {...first.help} triggerLabel={`Help for ${first.label}`} />}
-                    </div>
-                    <div className="small">{first.unit}</div>
-                  </th>
-                  {years.map((y) => {
-                    const f = fields.find(
-                      (f) => f.scheduleRow === r && f.year === y,
-                    );
-                    return (
-                      <td key={y}>
-                        {f && (
-                          <Input
-                            reviewed={reviewedInputId === f.id}
-                            field={f}
-                            value={inputs[f.id]}
-                            setValue={(v) => setValue(f.id, v)}
-                            numericDraft={numericDrafts[f.id]}
-                            setNumericDraft={(raw) => setNumericDraft(f.id, raw)}
-                            finishNumericDraft={(raw) => finishNumericDraft(f.id, raw)}
-                            disabled={disabled}
-                            compact
-                          />
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className={`worksheet-year-list${worksheet ? " worksheet-year-list--spreadsheet" : ""}`}>
+        {years.map((year, yearIndex) => {
+          const yearFields = fields.filter((field) => field.year === year).sort((a, b) => (a.scheduleRow ?? 0) - (b.scheduleRow ?? 0));
+          const selectedFacilitiesYear = yearFields.some((field) => field.type === "milestone" && inputs[field.id] === "X");
+          const rows = buildWorksheetInputSections("schedule", yearFields, inputs).flatMap((section) => section.rows);
+          return (
+            <details className="worksheet-disclosure worksheet-disclosure--year" key={year} open={yearIndex === 0}>
+              <summary><span>Year {year}</span><span className="worksheet-disclosure__detail">{selectedFacilitiesYear ? "Facilities installation year" : `${yearFields.length} activities`}</span></summary>
+              <WorksheetInputRows
+                rows={rows}
+                inputs={inputs}
+                reviewedInputId={reviewedInputId}
+                numericDrafts={numericDrafts}
+                setValue={setValue}
+                setNumericDraft={setNumericDraft}
+                finishNumericDraft={finishNumericDraft}
+                disabled={disabled}
+                heading={`Year ${year} activities and inputs`}
+              />
+            </details>
+          );
+        })}
       </div>
     </>
   );
