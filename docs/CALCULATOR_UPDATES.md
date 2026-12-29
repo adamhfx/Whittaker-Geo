@@ -28,6 +28,19 @@ the visible grid focuses on the fields. The open play-ID reference presents
 all seven plays as compact cards with their original values and a selected
 play indicator.
 
+Results use a matching desktop pane: calculation actions, status and output
+views stay visible while the output body scrolls. Financial metrics precede
+project context, with Investor NPV, IRR and capital investment first. A chart
+shortcut and a return-to-summary action support long dashboards. Normal charts
+adapt to the available width; expanded charts and their data tables remain
+available. Annual tables initially show the first named column group and
+report the visible/total column count. All columns and raw output cells remain
+available. Column bands and fixed year headers preserve workbook context, and
+returning from raw output retains the table selection and horizontal position.
+Input-dependent calculation errors retain the previous outputs and offer a
+working Review inputs action. Diagnosed fields inside collapsed schedule years
+or facility tiers are revealed before receiving focus.
+
 Workbook inputs that use grouped number formats display commas and two decimal
 places. Editing exposes the full value; display rounding never changes the
 underlying number. Small nonzero values that display as zero also show a full
@@ -47,7 +60,7 @@ deleted source during a concurrent deletion. See
 
 ## Validation
 
-- TypeScript check, 128 application tests, and production Next.js build passed.
+- TypeScript check, 131 application tests, and production Next.js build passed.
 - A fresh local LibreOffice calculation used the approved 2.2 runtime. In the
   browser, changing the gas price multiplier from 1 to 1.1 changed investor NPV
   at the selected discount rate from $61.48M to $70.88M; resetting to 1 restored
@@ -70,6 +83,18 @@ deleted source during a concurrent deletion. See
   desktop page had no outer vertical scroll; a 1280×650 window used page flow
   with its section selector available. The changed-input/reset calculation
   above was repeated successfully through the revised interface.
+- Results review covered the persistent actions/view controls, 21 dashboard
+  metrics and seven charts at desktop and phone widths. All three annual
+  tables retained every column; the cash-flow default showed 6 of 28 columns.
+  Selecting all 28 displayed their workbook group bands. A raw-view round
+  trip retained both selections and the exact horizontal position (78px).
+  Normal phone charts fit without horizontal scrolling and used readable
+  12px axis labels in a 320px viewBox. Chart shortcuts cleared the measured
+  sticky toolbar, and expand/Escape restored focus with Oil green and Gas red.
+- An actual undefined-IRR scenario retained all prior metrics, exposed working
+  review/restore controls, and fit a 1280×700 viewport. An inline diagnosis link
+  opened a previously collapsed Year 20 and focused its input; restoring the
+  working inputs cleared the temporary changes and returned NPV to $61.48M.
 - Retention confirmations and cancellation were reviewed with synthetic local
   accounts backed by an isolated PGlite database. Ownership, expiry, SQL removal,
   and copy retry behavior are covered by tests; no production data was changed.

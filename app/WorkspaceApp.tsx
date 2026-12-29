@@ -565,6 +565,11 @@ export default function App({ preview = false }: { preview?: boolean }) {
         manifest.fields.find((field) => field.id === pendingReviewInput)?.group !== group) return;
     const frame = requestAnimationFrame(() => {
       const container = document.getElementById("input-review-" + pendingReviewInput);
+      let ancestor = container?.parentElement;
+      while (ancestor) {
+        if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+        ancestor = ancestor.parentElement;
+      }
       container?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
       const control = container?.querySelector<HTMLElement>("input:checked, input:not([type=radio]), select")
         ?? container?.querySelector<HTMLElement>("input") ?? container;
