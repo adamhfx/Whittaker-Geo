@@ -7,7 +7,9 @@ client's calculation workbook, with year and facility-tier groups expanded
 vertically. The play-ID reference opens by default in both layouts.
 
 Numeric inputs are capped at 240px and other input controls at 320px, shrinking
-to fit smaller screens. Results follow the input editor in the page flow.
+to fit smaller screens. Desktop results remain on the right of the input editor;
+smaller screens stack results beneath the inputs. Inputs remain in one reading
+column in both layouts.
 Workbook inputs that use grouped number formats display commas and two decimal
 places. Editing exposes the full value; display rounding never changes the
 underlying number. Small nonzero values that display as zero also show a full
@@ -33,7 +35,8 @@ deleted source during a concurrent deletion. See
   identity colors. The existing values-only export regression also passed.
 - Browser review exercised all six sections in both layouts at a 390px viewport;
   input areas and pages had no horizontal overflow. Desktop numeric controls
-  measured 240px, and results appeared below the completed input editor.
+  measured 240px. Results are shown on the right on desktop and below inputs
+  on smaller screens.
 - Browser review verified edits survive layout changes, grouped numbers display
   correctly, full precision remains available, the reference opens by default,
   and normal/expanded chart legends use the requested colors.

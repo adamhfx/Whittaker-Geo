@@ -524,8 +524,10 @@ export default function App({ preview = false }: { preview?: boolean }) {
     navigate({ view: "editor", preview, calculationId: c.id });
   }
   useEffect(() => {
-    // The vertical editor uses one page scroller so the active worksheet starts in view.
+    // Desktop panes scroll independently; narrower windows use the page scroller.
     const panel = inputPanelRef.current;
+    panel?.scrollTo({ top: 0, behavior: "instant" });
+    if (panel && getComputedStyle(panel).overflowY === "auto") return;
     const scroller = panel?.closest<HTMLElement>(".content--calculator-editor");
     if (scroller && scroller.scrollHeight > scroller.clientHeight + 1) {
       scroller.scrollTo({ top: 0, behavior: "instant" });

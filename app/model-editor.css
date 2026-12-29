@@ -221,10 +221,10 @@
 @keyframes calculator-workspace-enter { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
 @media (prefers-reduced-motion:reduce) { .app--calculator .content { animation:none; } }
 
-/* Keep calculator inputs in one reading column and put results beneath them. */
+/* Keep inputs vertical while retaining the results pane alongside them. */
 .app--calculator .model-workbench {
-  display:flex;
-  flex-direction:column;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
   gap:18px;
   min-width:0;
   margin-bottom:20px;
@@ -254,6 +254,16 @@
   max-width:720px;
 }
 .app--calculator .model-live-panel { margin:0; }
+@media (min-width:1101px) {
+  .app--calculator .model-workbench { grid-template-columns:minmax(0,1.15fr) minmax(420px,1fr); }
+  .app--calculator .model-workbench > .model-live-panel {
+    position:sticky;
+    top:calc(var(--calculator-toolbar-height) + 16px);
+    align-self:start;
+    max-height:calc(100dvh - var(--calculator-toolbar-height) - 32px);
+    overflow:auto;
+  }
+}
 .model-input-precision-hint { color:var(--primary-dark); font-weight:600; }
 
 .calculator-input-view-bar {
@@ -435,13 +445,6 @@
 .calculator-section-nav--worksheet button:focus-visible { outline-offset:2px; }
 #calculator-input-panel { scroll-margin-top:120px; }
 
-@media (min-width:1101px) and (min-height:700px) {
-  .app--calculator .content--calculator-editor { overflow-y:auto; overscroll-behavior-y:contain; }
-  .content--calculator-editor > .model-workbench { flex:0 0 auto; min-height:0; }
-  .app--calculator .model-workbench > .form-layout,
-  .app--calculator .model-workbench > .model-live-panel { height:auto; overflow:visible; }
-  .content--calculator-editor > .calculator-history { max-height:none; overflow:visible; }
-}
 @media (max-width:650px) {
   .calculator-input-view-bar { align-items:stretch; flex-direction:column; gap:7px; padding:10px; }
   .calculator-input-view-bar__controls { justify-content:space-between; gap:8px; }
@@ -454,7 +457,9 @@
   .worksheet-input-table .model-radio-options { flex-direction:column; }
   .worksheet-input-table .model-radio-options label { flex:1 1 auto; width:100%; }
   .calculator-section-nav--worksheet button { flex-basis:calc(50% - 6px); padding-inline:9px; }
+}
 
+@container calculator-inputs (max-width:900px) {
   .model-type-well__reference .model-field-reference__table-scroll { overflow:visible; border:0; }
   .model-type-well__reference .model-field-reference__table,
   .model-type-well__reference .model-field-reference__table tbody { display:block; width:100%; min-width:0; }
@@ -665,15 +670,10 @@
   }
 }
 
-/* The vertical editor scrolls as one page, with the live results below inputs. */
+/* Taller desktop windows give inputs and results their own vertical scrollers. */
 @media (min-width:1101px) and (min-height:700px) {
-  .app--calculator .content--calculator-editor { overflow-y:auto; overscroll-behavior-y:contain; }
-  .app--calculator .content--calculator-editor > .model-workbench { display:block; flex:0 0 auto; height:auto; min-height:0; margin-bottom:18px; }
-  .app--calculator .model-workbench > .form-layout,
-  .app--calculator .model-workbench > .model-live-panel { height:auto; min-height:0; overflow:visible; }
-  .app--calculator .model-workbench > .model-live-panel { margin-top:20px; }
-  .app--calculator .model-workbench > .form-layout > .group-card { min-height:0; }
-  .content--calculator-editor > .calculator-history { max-height:none; overflow:visible; }
+  .app--calculator .content--calculator-editor { overflow:hidden; }
+  .calculator-input-view-bar { flex-shrink:0; }
 }
 
 #calculator-input-panel .text-input,
