@@ -115,7 +115,7 @@ export function LiveCalculation({
       <header className="live-calculation__header">
         <div>
           <div className="eyebrow">
-            {reviewMode ? "Local model review" : "Calculation results"}
+            {reviewMode ? manifest.releaseStatus === "approved" ? "Local calculation preview" : "Local model review" : "Calculation results"}
           </div>
           <h2 id={titleId}>Results</h2>
         </div>

@@ -40,7 +40,7 @@ import type {
   Run,
   Result,
 } from "@/lib/types";
-import { previewManifest } from "./preview/manifest";
+import { previewApproval, previewManifest } from "./preview/manifest";
 import SalesPage from "./SalesPage";
 import AdminModels from "./AdminModels";
 import { changeInput, inputOptions, isFluidUnit, optionLabel } from "@/lib/input-options";
@@ -174,7 +174,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
   const [manifest, setManifest] = useState<Manifest | null>(
       preview ? (previewManifest as unknown as Manifest) : null,
     ),
-    [approved, setApproved] = useState(false);
+    [approved, setApproved] = useState(preview && previewApproval.approved);
   const [localModelReview, setLocalModelReview] = useState(false);
   const [calculation, setCalculation] = useState<Calculation | null>(null),
     [inputs, setInputs] = useState<InputValues>({}),
@@ -202,7 +202,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
     try { window.localStorage.setItem(CALCULATOR_INPUT_VIEW_STORAGE_KEY, inputView); } catch {}
   }, [inputView, inputViewLoaded]);
   const currentEditorEntity = currentRoute?.view === "editor"
-    ? (preview ? "preview" : workspace?.user.email || "") + ":" +
+    ? (preview ? `preview@${previewManifest.version}` : workspace?.user.email || "") + ":" +
       (currentRoute.calculationId || `new:${currentRoute.calculatorId}:${currentRoute.mode || "blank"}`)
     : "";
   const feedbackScope = draftKey + ":" + (manifest ? manifest.id + "@" + manifest.version : "");
@@ -364,7 +364,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
     if (preview)
       return {
         manifest: previewManifest as unknown as Manifest,
-        approved: false,
+        approved: previewApproval.approved,
       };
     return request(
       "/api/calculators/" +
@@ -375,7 +375,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
   }
   useEffect(() => {
     if (loading) return;
-    const entity = currentRoute && (preview ? "preview" : workspace?.user.email) + ":" +
+    const entity = currentRoute && (preview ? `preview@${previewManifest.version}` : workspace?.user.email) + ":" +
       (currentRoute.calculationId || `new:${currentRoute.calculatorId}:${currentRoute.mode || "blank"}`);
     // A section address change needs no data reload or temporary loading screen.
     // Keep the editor, live results, and their scroll positions mounted.
@@ -431,7 +431,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
         setViewState(route.view);
         return;
       }
-      const entity = (preview ? "preview" : workspace!.user.email) + ":" + (route.calculationId || `new:${route.calculatorId}:${route.mode || "blank"}`);
+      const entity = (preview ? `preview@${previewManifest.version}` : workspace!.user.email) + ":" + (route.calculationId || `new:${route.calculatorId}:${route.mode || "blank"}`);
       const key = "geoflow-draft:" + entity;
       let m = manifest;
       if (loadedEntity.current !== entity) {
@@ -512,7 +512,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
 
   async function startNew(mode: "example" | "blank") {
     loadedEntity.current = "";
-    const key = "geoflow-draft:" + (preview ? "preview" : workspace?.user.email) + `:new:${chosen}:${mode}`;
+    const key = "geoflow-draft:" + (preview ? `preview@${previewManifest.version}` : workspace?.user.email) + `:new:${chosen}:${mode}`;
     try { sessionStorage.removeItem(key); } catch {}
     setModal(false);
     const route: AppRoute = { view: "editor", preview, calculatorId: chosen, mode };
@@ -894,7 +894,9 @@ export default function App({ preview = false }: { preview?: boolean }) {
         {preview && (
           <div className="preview-bar">
             {isLocalModelReview
-              ? "LOCAL MODEL REVIEW · Private candidate calculations; changes stay in this browser session"
+              ? previewApproval.approved
+                ? `LOCAL PREVIEW · Approved model ${previewManifest.version}; changes stay in this browser session`
+                : "LOCAL MODEL REVIEW · Private candidate calculations; changes stay in this browser session"
               : "INTERFACE PREVIEW · Changes stay in this browser session"}
           </div>
         )}

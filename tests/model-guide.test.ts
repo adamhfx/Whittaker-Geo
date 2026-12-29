@@ -7,14 +7,15 @@ import type { Manifest } from "../lib/types";
 
 test("guide separates broad section advice from specific input instructions", () => {
   const safe=publicManifest(previewManifest as unknown as Manifest);
-  assert.equal(safe.fields.length,195);
+  assert.equal(safe.version,"2.2.0-candidate.1");
+  assert.equal(safe.fields.length,202);
   const reservoir=safe.fields.filter(f=>f.group==="reservoir");
-  assert.equal(reservoir.length,23);
+  assert.equal(reservoir.length,22);
   assert.equal(reservoir.some(f=>f.help),false);
   assert.match(safe.groups.find(g=>g.id==="reservoir")!.help!.body,/Primary Fluid & Reservoir Parameters/);
   assert.match(safe.groups.find(g=>g.id==="reservoir")!.help!.body,/Production Forecast Parameters/);
   const notes=safe.fields.filter(f=>f.help);
-  assert.equal(notes.length,172);
+  assert.equal(notes.length,173);
   const discount=safe.fields.find(f=>f.label==="Discount rate")!;
   assert.equal(discount.help!.title,"Discount rate");
   assert.match(discount.help!.body,/0\.15 represents 15%/);

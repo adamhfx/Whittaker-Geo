@@ -33,13 +33,7 @@ test("all six presets display the workbook curve without replacing custom values
 });
 
 test("saved presets can run with blank custom inputs that remain required for G", () => {
-  // The stored 2.1 manifest gets its reference table from the public adapter.
-  const stored = {
-    ...manifest,
-    fields: manifest.fields.map((field) => field.id === play
-      ? { ...field, referenceTable: undefined }
-      : field),
-  };
+  const stored = manifest;
   const inputs = { ...example, [play]: "A", [custom[1]]: null };
   const defaults = typeWellCalculationInputs(stored, inputs);
   const requireDecline = (errors: string[]) => errors.includes("Custom annual decline is required.");
@@ -47,4 +41,19 @@ test("saved presets can run with blank custom inputs that remain required for G"
   assert.equal(inputs[custom[1]], null);
   assert.equal(requireDecline(validateInputs(inputs, stored, true)), false);
   assert.equal(requireDecline(validateInputs({ ...inputs, [play]: "G" }, stored, true)), true);
+});
+
+test("older saved model versions retain their reference fallback", () => {
+  const legacy = {
+    ...manifest,
+    version: "2.1.0-candidate.1",
+    fields: manifest.fields.filter(field => field.id === play || custom.includes(field.id)).map((field, index) => ({
+      ...field,
+      id: `state-rent@2.1.0-candidate.1:ui!h${17 + index}`,
+      referenceTable: undefined,
+    })),
+  };
+  const legacyInputs = initialInputs(legacy, "example");
+  legacyInputs[legacy.fields[0].id] = "A";
+  assert.deepEqual(Array.from(typeWellCurve(legacy, legacyInputs)!.presetValues.values()), ["0.35", "0.275", "1", "0.2"]);
 });
