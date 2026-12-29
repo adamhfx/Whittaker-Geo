@@ -9,6 +9,7 @@ import LoadingSpinner from "./LoadingSpinner";
 import { HelpDialog } from "./HelpDialog";
 import { LiveCalculation, WorkbookOutputs, type LiveCalculationSnapshot } from "./LiveCalculation";
 import { InputFeedback } from "./InputFeedback";
+import { CalculatorPlayReference } from "./CalculatorPlayReference";
 import { ModelUpdateNotice } from "./ModelUpdateNotice";
 import "./model-editor.css";
 import {
@@ -95,6 +96,14 @@ const when = (v: string) =>
     dateStyle: "medium",
     timeStyle: "short",
   });
+const INPUT_SECTION_LABELS: Record<string, string> = {
+  reservoir: "Reservoir",
+  schedule: "Schedule",
+  costs: "Drilling",
+  facilities: "Facilities",
+  opex: "Opex & prices",
+  fiscal: "Fiscal terms",
+};
 function Brand({ href = "/", onNavigate }: { href?: string; onNavigate?: () => void }) {
   return (
     <div className="brand">
@@ -141,7 +150,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
   const [routeError, setRouteError] = useState("");
   const [draftKey, setDraftKey] = useState("");
   const loadedEntity = useRef("");
-  const inputPanelRef = useRef<HTMLDivElement>(null);
+  const inputPanelRef = useRef<HTMLElement>(null);
   const [reviewedInputId, setReviewedInputId] = useState<string | null>(null);
   const [pendingReviewInput, setPendingReviewInput] = useState<string | null>(null);
   const [feedbackSnapshot, setFeedbackSnapshot] = useState<(LiveCalculationSnapshot & {scope:string}) | null>(null);
@@ -532,9 +541,9 @@ export default function App({ preview = false }: { preview?: boolean }) {
     if (scroller && scroller.scrollHeight > scroller.clientHeight + 1) {
       scroller.scrollTo({ top: 0, behavior: "instant" });
     } else {
-      panel?.scrollIntoView({ block: "start", behavior: "instant" });
+      panel?.closest("#calculator-input-panel")?.scrollIntoView({ block: "start", behavior: "instant" });
     }
-  }, [group, inputView]);
+  }, [group]);
 
   function selectInputSection(section: string) {
     if (!currentRoute || group === section) return;
@@ -803,6 +812,11 @@ export default function App({ preview = false }: { preview?: boolean }) {
       </button>
     </div>
   );
+  const currentInputGroup = manifest?.groups.find((candidate) => candidate.id === group);
+  const currentInputGroupIndex = manifest?.groups.findIndex((candidate) => candidate.id === group) ?? -1;
+  const previousInputGroup = manifest?.groups[currentInputGroupIndex - 1];
+  const nextInputGroup = manifest?.groups[currentInputGroupIndex + 1];
+
   if (loading || (routeLoading && !workspace && !preview))
     return <LoadingSpinner fullPage />;
   if (routeError) return <div className="empty"><Brand /><h1>Unable to open this page</h1><p>{routeError}</p><a className="btn primary" href={preview ? "/preview" : "/workspace"}>Back to workspace</a></div>;
@@ -1130,37 +1144,29 @@ export default function App({ preview = false }: { preview?: boolean }) {
                   be available after approval.
                 </div>
               )}
-              <div className="calculator-input-view-bar">
-                <div className="calculator-input-view-bar__controls">
-                  <span className="calculator-input-view-bar__label">Input layout</span>
-                  <div className="calculator-input-view-switch" role="group" aria-label="Calculator input layout">
-                    <button type="button" aria-pressed={inputView === "form"} className={inputView === "form" ? "active" : ""} onClick={() => setInputView("form")}>Form</button>
-                    <button type="button" aria-pressed={inputView === "spreadsheet"} className={inputView === "spreadsheet" ? "active" : ""} onClick={() => setInputView("spreadsheet")}>Spreadsheet</button>
-                  </div>
-                </div>
-                <p>{inputView === "spreadsheet" ? "Workbook-style sections with the same editable inputs and live results." : "One clear input column with the same worksheet sections and live results."}</p>
-              </div>
-              {inputView === "form" && (
-                <nav className="calculator-section-nav" aria-label="Input sections">
-                  {manifest.groups.map((g) => (
-                    <button
-                      key={g.id}
-                      className={g.id === group ? "active" : ""}
-                      aria-current={g.id === group ? "true" : undefined}
-                      onClick={() => selectInputSection(g.id)}
-                    >
-                      {g.name}
-                    </button>
-                  ))}
-                </nav>
-              )}
               <div className={manifest.outputViews?.length ? "model-workbench" : undefined}>
-              <div className="form-layout" id="calculator-input-panel" ref={inputPanelRef}>
-                <section className="card group-card">
-                  <div className="model-section-heading">
-                    <h3>{manifest.groups.find((g) => g.id === group)?.name}</h3>
-                    {manifest.groups.find((g) => g.id === group)?.help && <HelpDialog {...manifest.groups.find((g) => g.id === group)!.help!} />}
+              <div className="form-layout calculator-input-panel" id="calculator-input-panel" data-input-view={inputView}>
+                <header className="calculator-input-panel__header">
+                  <div className="calculator-input-panel__toolbar">
+                    <h2>Calculator inputs</h2>
+                    <div className="calculator-input-view-switch" role="group" aria-label="Calculator input layout">
+                      <button type="button" aria-pressed={inputView === "form"} className={inputView === "form" ? "active" : ""} onClick={() => setInputView("form")}>Form</button>
+                      <button type="button" aria-pressed={inputView === "spreadsheet"} className={inputView === "spreadsheet" ? "active" : ""} onClick={() => setInputView("spreadsheet")}>Spreadsheet</button>
+                    </div>
                   </div>
+                  <div className="calculator-input-section-control">
+                    {inputView === "spreadsheet" && <div className="calculator-input-section-title"><span>Section {currentInputGroupIndex + 1} of {manifest.groups.length}</span><p>{currentInputGroup?.name}</p></div>}
+                    <div className="calculator-input-section-picker">
+                      <label htmlFor="calculator-input-section">Section {currentInputGroupIndex + 1} of {manifest.groups.length}</label>
+                      <select id="calculator-input-section" className="select" value={group} onChange={(event) => selectInputSection(event.target.value)}>
+                        {manifest.groups.map((section, index) => <option key={section.id} value={section.id}>{index + 1}. {section.name}</option>)}
+                      </select>
+                    </div>
+                    {currentInputGroup?.help && <HelpDialog {...currentInputGroup.help} />}
+                  </div>
+                </header>
+                <section className="card group-card calculator-input-body" ref={inputPanelRef} aria-labelledby="calculator-active-section" tabIndex={0} aria-label="Scrollable calculator inputs">
+                  <h3 className="sr-only" id="calculator-active-section">{currentInputGroup?.name}</h3>
                   {group === "schedule" ? (
                     <Schedule
                       fields={manifest.fields.filter((f) => f.group === group)}
@@ -1217,9 +1223,10 @@ export default function App({ preview = false }: { preview?: boolean }) {
                   <InputFeedback specs={(manifest.inputFeedback ?? []).filter(item=>item.group===group)}
                     values={currentFeedback?.result?.inputFeedback}
                     isStale={Boolean(currentFeedback?.isStale || currentFeedback?.result && pendingNumericEdits)} />
-                  <p className="small" style={{ marginTop: 24 }}>
+                  <p className="small calculator-input-currency-note">
                     Project amounts use USD.
                   </p>
+                </section>
                   {inputView === "spreadsheet" && (
                     <nav className="calculator-section-nav calculator-section-nav--worksheet" aria-label="Input worksheet tabs">
                       {manifest.groups.map((g) => (
@@ -1227,15 +1234,22 @@ export default function App({ preview = false }: { preview?: boolean }) {
                           type="button"
                           key={g.id}
                           className={g.id === group ? "active" : ""}
+                          aria-label={g.name}
+                          title={g.name}
                           aria-current={g.id === group ? "true" : undefined}
                           onClick={() => selectInputSection(g.id)}
                         >
-                          {g.name}
+                          {INPUT_SECTION_LABELS[g.id] || g.name}
                         </button>
                       ))}
                     </nav>
                   )}
-                </section>
+                  {inputView === "form" && (
+                    <nav className="calculator-input-steps" aria-label="Input section navigation">
+                      <button type="button" className="btn ghost" disabled={!previousInputGroup} onClick={() => previousInputGroup && selectInputSection(previousInputGroup.id)} aria-label="Previous input section"><ArrowLeft size={15} aria-hidden="true" />Previous</button>
+                      <button type="button" className="btn" disabled={!nextInputGroup} onClick={() => nextInputGroup && selectInputSection(nextInputGroup.id)} aria-label={nextInputGroup ? `Next input section: ${nextInputGroup.name}` : "Next input section"}>Next{nextInputGroup && `: ${INPUT_SECTION_LABELS[nextInputGroup.id] || nextInputGroup.name}`}<ArrowRight size={15} aria-hidden="true" /></button>
+                    </nav>
+                  )}
               </div>
               {manifest.outputViews?.length ? <aside className="model-live-panel">
                 <LiveCalculation key={draftKey + ":" + manifest.id + "@" + manifest.version} manifest={manifest} inputs={inputs}
@@ -1676,15 +1690,16 @@ function Input({
   finishNumericDraft?: (rawValue: string) => void;
 }) {
   const referenceTable = f.referenceTable;
+  const usesRadioOptions = f.type === "select" && f.options?.length === 2;
   const [numberFocused, setNumberFocused] = useState(false);
   const precisionHint = f.type === "number" ? inputPrecisionHint(f, value) : undefined;
   return (
     <div className={"field" + (reviewed ? " model-input-review" : "") + (referenceTable ? " model-field--reference" : "")} id={"input-review-" + f.id} tabIndex={-1}>
       {!compact && (
         <div className="model-field-heading">
-          <label className="form-label" htmlFor={"f-" + f.id}>
-            {f.label}<span className="unit">{f.unit}</span>
-          </label>
+          {usesRadioOptions
+            ? <span className="form-label" id={"input-label-" + f.id}>{f.label}{f.unit && <span className="unit"> {f.unit}</span>}</span>
+            : <label className="form-label" id={"input-label-" + f.id} htmlFor={"f-" + f.id}>{f.label}{f.unit && <span className="unit"> {f.unit}</span>}</label>}
           {referenceTable && <a className="model-field-reference__jump" href={`#${referenceTable.id}`}>View play ID reference</a>}
           {f.help && <HelpDialog {...f.help} triggerLabel={`Help for ${f.label}`} />}
         </div>
@@ -1696,10 +1711,10 @@ function Input({
             checked={value === "X"} onChange={() => setValue("X")} />
           <span className="sr-only">Year {f.year}</span>
         </label>
-      ) : f.type === "select" && f.options?.length === 2 ? (
-        <div className="model-radio-options" role="radiogroup" aria-label={f.label}>
-          {(options ?? f.options).map((option) => <label key={option}>
-            <input aria-describedby={reviewed ? "input-review-note-" + f.id : undefined} type="radio" name={f.id} value={option} checked={value === option} disabled={disabled}
+      ) : usesRadioOptions ? (
+        <div className="model-radio-options" role="radiogroup" aria-labelledby={"input-label-" + f.id}>
+          {(options ?? f.options ?? []).map((option, index) => <label key={option}>
+            <input id={index === 0 ? "f-" + f.id : undefined} aria-describedby={reviewed ? "input-review-note-" + f.id : undefined} type="radio" name={f.id} value={option} checked={value === option} disabled={disabled}
               onChange={() => setValue(option)} />
             <span>{f.optionLabels?.[option] || optionLabel(option)}</span>
           </label>)}
@@ -1815,7 +1830,7 @@ function TypeWellReference({ table, currentPlay }: { table: FieldReferenceTable;
   return (
     <details ref={disclosure} id={table.id} className="model-field-reference model-type-well__reference" open>
       <summary>{table.title}</summary>
-      <ReferenceTable table={table} currentPlay={currentPlay} />
+      <CalculatorPlayReference table={table} currentPlay={currentPlay} />
     </details>
   );
 }
@@ -1887,6 +1902,7 @@ function WorksheetInputRows({
   return (
     <div className="worksheet-input-table-wrap">
       <table className="table worksheet-input-table" aria-label={heading}>
+        <colgroup><col className="worksheet-input-table__number-column" /><col /></colgroup>
         <thead>
           <tr><th scope="col" className="worksheet-input-table__number-heading">Row</th><th scope="col">{heading}</th></tr>
         </thead>
@@ -1900,11 +1916,13 @@ function WorksheetInputRows({
               : presentation.field;
             return (
               <tr key={row.field.id} className={reviewedInputId === row.field.id ? "model-input-review" : undefined}>
-                <th scope="row" className="worksheet-input-table__number">{row.rowNumber}</th>
+                <th scope="row" className="worksheet-input-table__number"><span>{row.rowNumber}</span></th>
                 <td>
                   <div className="worksheet-input-table__cell">
                     <div className="worksheet-input-table__field-heading">
-                      <label className="worksheet-input-table__field-label" htmlFor={"f-" + field.id}>{field.label}</label>
+                      {field.type === "select" && field.options?.length === 2
+                        ? <span className="worksheet-input-table__field-label" id={"input-label-" + field.id}>{field.label}</span>
+                        : <label className="worksheet-input-table__field-label" id={"input-label-" + field.id} htmlFor={"f-" + field.id}>{field.label}</label>}
                       {field.unit && <span className="worksheet-input-table__unit">{field.unit}</span>}
                       {row.field.help && <HelpDialog {...row.field.help} triggerLabel={`Help for ${row.field.label}`} />}
                     </div>
@@ -2030,22 +2048,33 @@ function InputFieldGrid({
     />
   );
 
+  // Form collects related assumptions together; Spreadsheet retains workbook order.
+  const workbookSections = buildWorksheetInputSections(fields[0]?.group ?? "inputs", fields, inputs);
+  const sections = Array.from(new Set(workbookSections.map((section) => section.title)), (title) => ({
+    ...workbookSections.find((section) => section.title === title)!,
+    rows: workbookSections.filter((section) => section.title === title).flatMap((section) => section.rows),
+  }));
   return (
-    <div className="field-grid">
-      {fields.map((field) => {
-        if (parameters.includes(field)) return null;
-        const reference = field === playSelector ? field.referenceTable : undefined;
-        if (!reference) return renderField(field);
-        return (
-          <div key={field.id} className="model-type-well">
-            {renderField({ ...field, referenceTable: undefined })}
-            <div className="model-type-well__parameters">
-              {parameters.map(renderField)}
-            </div>
-            <TypeWellReference table={reference} currentPlay={curve?.playId} />
-          </div>
-        );
-      })}
+    <div className="calculator-form-sections">
+      {sections.map((section) => <section className="calculator-form-section" key={section.id} aria-labelledby={`form-${section.id}-title`}>
+        <h4 id={`form-${section.id}-title`}>{section.title}</h4>
+        <div className="field-grid">
+          {section.rows.map(({ field }) => {
+            if (parameters.includes(field)) return null;
+            const reference = field === playSelector ? field.referenceTable : undefined;
+            if (!reference) return renderField(field);
+            return (
+              <div key={field.id} className="model-type-well">
+                {renderField({ ...field, referenceTable: undefined })}
+                <div className="model-type-well__parameters">
+                  {parameters.map(renderField)}
+                </div>
+                <TypeWellReference table={reference} currentPlay={curve?.playId} />
+              </div>
+            );
+          })}
+        </div>
+      </section>)}
     </div>
   );
 }

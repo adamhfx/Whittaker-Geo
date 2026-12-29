@@ -14,6 +14,20 @@ to fit smaller screens. The desktop input pane is 380–460px wide and results
 fill the remaining width. Desktop results remain on the right of the input editor;
 smaller screens stack results beneath the inputs. Inputs remain in one reading
 column in both layouts.
+
+The input pane keeps its view switcher and current section in a compact header.
+Form includes a numbered section selector and Previous/Next section buttons.
+On taller desktop windows, only the input body scrolls and spreadsheet tabs
+stay visible at the bottom. Short tab labels retain the full worksheet names
+for assistive technology. Smaller windows use normal page scrolling, with the
+section selector available in both layouts. Form inputs use the
+same subsection headings as the workbook, with units on a separate line.
+Phone controls use 16px text and navigation targets are at least 44px tall.
+Repeated spreadsheet column headings remain available to screen readers while
+the visible grid focuses on the fields. The open play-ID reference presents
+all seven plays as compact cards with their original values and a selected
+play indicator.
+
 Workbook inputs that use grouped number formats display commas and two decimal
 places. Editing exposes the full value; display rounding never changes the
 underlying number. Small nonzero values that display as zero also show a full
@@ -49,6 +63,13 @@ deleted source during a concurrent deletion. See
 - Browser review verified edits survive layout changes, grouped numbers display
   correctly, full precision remains available, the reference opens by default,
   and normal/expanded chart legends use the requested colors.
+- The revised input pane was exercised across all six sections in both layouts
+  at 1280×900 and 390×844. No input was clipped, no input body or page had
+  horizontal overflow, and all 21 live dashboard metrics survived navigation.
+  Keyboard scrolling to the end left the desktop worksheet tabs visible. The
+  desktop page had no outer vertical scroll; a 1280×650 window used page flow
+  with its section selector available. The changed-input/reset calculation
+  above was repeated successfully through the revised interface.
 - Retention confirmations and cancellation were reviewed with synthetic local
   accounts backed by an isolated PGlite database. Ownership, expiry, SQL removal,
   and copy retry behavior are covered by tests; no production data was changed.
