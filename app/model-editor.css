@@ -672,6 +672,146 @@
   }
 }
 
+/* Results mirror the input pane: stable actions, with a single output scroller on tall desktop. */
+@media (min-width:1101px) and (min-height:700px) {
+  .app--calculator .model-workbench > .model-live-panel {
+    display:flex;
+    flex-direction:column;
+    height:100%;
+    min-height:0;
+    max-height:none;
+    overflow:hidden;
+  }
+  .app--calculator .model-live-panel > .live-calculation {
+    display:flex;
+    flex:1 1 0;
+    flex-direction:column;
+    height:100%;
+    min-height:0;
+    margin:0;
+    overflow:hidden;
+    padding:0;
+  }
+  .app--calculator .model-live-panel .live-calculation__input-diagnosis {
+    max-height:min(25dvh,220px);
+    overflow:auto;
+    overscroll-behavior-y:auto;
+    scrollbar-gutter:stable;
+  }
+  .app--calculator .model-live-panel .live-calculation__input-diagnosis:focus-visible {
+    outline:2px solid var(--primary);
+    outline-offset:2px;
+  }
+  .app--calculator .model-live-panel .live-calculation__toolbar { flex:0 0 auto; }
+  .app--calculator .model-live-panel .live-calculation__results {
+    display:flex;
+    flex:1 1 0;
+    flex-direction:column;
+    min-height:0;
+    margin:0;
+    overflow:hidden;
+  }
+  .app--calculator .model-live-panel .live-calculation__output-body {
+    position:relative;
+    flex:1 1 0;
+    min-height:0;
+    overflow:auto;
+    overscroll-behavior:contain;
+    scrollbar-gutter:stable;
+    overflow-anchor:none;
+  }
+}
+@media (max-width:1100px), (max-height:699px) {
+  .app--calculator .model-workbench > .model-live-panel {
+    position:static;
+    height:auto;
+    min-height:0;
+    max-height:none;
+    overflow:visible;
+  }
+  .app--calculator .model-live-panel > .live-calculation {
+    height:auto;
+    min-height:0;
+    overflow:visible;
+  }
+  .app--calculator .model-live-panel .live-calculation__results { display:block; overflow:visible; }
+  .app--calculator .model-live-panel .live-calculation__output-body { height:auto; max-height:none; overflow:visible; }
+}
+
+/* Size dashboard metrics and chart cards by the actual results pane. */
+@container calculator-results (min-width:1080px) {
+  .app--calculator .model-live-panel .output-presentation__metrics {
+    grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+  }
+  .app--calculator .model-live-panel .output-presentation__metrics:has(> :nth-child(4)) {
+    grid-template-columns:repeat(4,minmax(0,1fr));
+  }
+  .app--calculator .model-live-panel .output-presentation__metrics:has(> :nth-child(6):last-child),
+  .app--calculator .model-live-panel .output-presentation__metrics:has(> :nth-child(9):last-child) {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .app--calculator .model-live-panel .output-presentation__charts {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+
+@media (min-width:1101px) and (min-height:700px) {
+  .app--calculator .model-live-panel .live-calculation__output-body:has(> .annual-output > .annual-output__viewport) {
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+  .app--calculator .model-live-panel .live-calculation__output-body > .annual-output:has(> .annual-output__viewport) {
+    display:flex;
+    flex:1 1 0;
+    flex-direction:column;
+    min-height:0;
+    overflow:hidden;
+  }
+  .app--calculator .model-live-panel .live-calculation__output-body > .annual-output:has(> .annual-output__viewport) .annual-output__controls,
+  .app--calculator .model-live-panel .live-calculation__output-body > .annual-output:has(> .annual-output__viewport) .annual-output__context,
+  .app--calculator .model-live-panel .live-calculation__output-body > .annual-output:has(> .annual-output__viewport) .annual-output__hint,
+  .app--calculator .model-live-panel .live-calculation__output-body > .annual-output:has(> .annual-output__viewport) .annual-output__top-scroll {
+    flex:0 0 auto;
+  }
+  .app--calculator .model-live-panel .live-calculation__output-body > .annual-output:has(> .annual-output__viewport) .annual-output__top-scroll {
+    position:static;
+  }
+  .app--calculator .model-live-panel .live-calculation__output-body > .annual-output:has(> .annual-output__viewport) .annual-output__viewport {
+    flex:1 1 0;
+    min-height:0;
+    max-height:none;
+  }
+}
+@container calculator-results (min-width:800px) and (max-width:1079px) {
+  .app--calculator .model-live-panel .output-presentation__metrics {
+    grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+  }
+  .app--calculator .model-live-panel .output-presentation__metrics:has(> :nth-child(4)) {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .app--calculator .model-live-panel .output-presentation__charts {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@container calculator-results (max-width:799px) {
+  .app--calculator .model-live-panel .output-presentation__metrics {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .app--calculator .model-live-panel .output-presentation__metrics:has(> :nth-child(2)) {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .app--calculator .model-live-panel .output-presentation__charts {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@container calculator-results (max-width:360px) {
+  .app--calculator .model-live-panel .output-presentation__metrics,
+  .app--calculator .model-live-panel .output-presentation__metrics:has(> :nth-child(2)) {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+
 /* Taller desktop windows give inputs and results their own vertical scrollers. */
 @media (min-width:1101px) and (min-height:700px) {
   .app--calculator .content--calculator-editor { overflow:hidden; }

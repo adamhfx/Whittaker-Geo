@@ -268,6 +268,182 @@
   }
 }
 
+/* Compact results shell: actions stay available while the output body scrolls. */
+.live-calculation__toolbar {
+  min-width:0;
+  padding:14px 16px 12px;
+  border-bottom:1px solid var(--line);
+  background:var(--card,#fff);
+}
+.live-calculation__header {
+  align-items:center;
+  gap:12px;
+  min-width:0;
+}
+.live-calculation__header > div:first-child { min-width:0; }
+.live-calculation__header h2 { font-size:19px; margin:0; }
+.live-calculation__header-actions {
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.live-calculation__action { min-height:42px; padding:9px 12px; }
+.live-calculation__header-actions .current-result-export { justify-items:end; gap:3px; }
+.live-calculation__header-actions .current-result-export__status,
+.live-calculation__header-actions .current-result-export__error {
+  max-width:230px;
+  font-size:12px;
+  line-height:1.3;
+}
+.live-calculation__toolbar > .live-calculation__message {
+  margin-top:8px;
+  padding:8px 10px;
+  font-size:12px;
+  line-height:1.4;
+}
+.live-calculation__toolbar > .live-calculation__message:not(.is-blocked):not(.is-stale):not(.is-updating):not(.is-invalid):not(.is-error) {
+  margin:6px 0 0;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:var(--muted);
+}
+.live-calculation__toolbar .live-calculation__duration { font-size:12px; }
+.live-calculation__toolbar .live-calculation__message.is-stale {
+  border-width:1px;
+  font-weight:500;
+}
+.live-calculation__toolbar .live-calculation__message.is-updating {
+  min-height:56px;
+  gap:10px;
+  padding:9px 11px;
+}
+.live-calculation__toolbar .live-calculation__spinner { width:25px; height:25px; }
+.live-calculation__toolbar .live-calculation__updating-copy { gap:2px; }
+.live-calculation__toolbar .live-calculation__updating-copy strong { font-size:14px; }
+.live-calculation__toolbar .live-calculation__updating-copy span { font-size:12px; }
+.live-calculation__toolbar .live-calculation__message.is-invalid { padding:9px 11px; }
+.live-calculation__toolbar .live-calculation__message.is-invalid {
+  max-height:min(25dvh,220px);
+  overflow:auto;
+  overscroll-behavior-y:auto;
+  scrollbar-gutter:stable;
+}
+.live-calculation__toolbar .live-calculation__message.is-invalid:focus-visible {
+  outline:2px solid var(--primary);
+  outline-offset:2px;
+}
+.live-calculation__toolbar .live-calculation__message.is-invalid ul { margin-top:5px; }
+.live-calculation__toolbar .live-calculation__input-changes { margin:8px 0; }
+.live-calculation__toolbar .live-calculation__input-changes li { padding:8px 0; gap:8px; }
+.live-calculation__toolbar .live-calculation__message.is-error { padding:9px 11px; }
+.live-calculation__toolbar .live-calculation__message.is-error span { font-size:12px; }
+.live-calculation__toolbar .live-calculation__input-diagnosis > .small { margin:8px 0 0; }
+
+.live-calculation__results {
+  display:flex;
+  flex:1 1 auto;
+  flex-direction:column;
+  min-width:0;
+  min-height:0;
+  margin:0;
+  overflow:hidden;
+}
+.live-calculation__tabs {
+  align-items:center;
+  flex:0 0 auto;
+  gap:5px;
+  min-width:0;
+  margin:0;
+  padding:7px 12px;
+  background:var(--card,#fff);
+  scrollbar-width:thin;
+}
+.live-calculation__tab,
+.live-calculation__jump {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:40px;
+  padding:8px 12px;
+  font-size:13px;
+  white-space:nowrap;
+}
+.live-calculation__jump {
+  flex:0 0 auto;
+  margin-left:auto;
+  border:1px solid var(--line);
+  border-radius:999px;
+  color:var(--primary-dark);
+  background:var(--brand-paper);
+  font-weight:600;
+}
+.live-calculation__jump:hover { background:var(--brand-wash); }
+.live-calculation__jump:focus-visible,
+.live-calculation__tab:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.live-calculation__output-body {
+  position:relative;
+  flex:1 1 auto;
+  min-width:0;
+  min-height:0;
+  padding:12px 16px 18px;
+  overscroll-behavior:contain;
+}
+.live-calculation__output-body:focus-visible {
+  outline:2px solid var(--primary);
+  outline-offset:-3px;
+}
+.live-calculation .is-visually-hidden,
+.live-calculation__results .is-visually-hidden {
+  position:absolute !important;
+  width:1px !important;
+  height:1px !important;
+  padding:0 !important;
+  margin:-1px !important;
+  overflow:hidden !important;
+  clip:rect(0,0,0,0) !important;
+  clip-path:inset(50%) !important;
+  white-space:nowrap !important;
+  border:0 !important;
+}
+.live-calculation__output-heading:not(.is-visually-hidden) { margin:3px 0 10px; }
+.live-calculation__output-heading:not(.is-visually-hidden) h3 { font-size:15px; }
+.live-calculation__results .live-calculation__raw-output { margin-top:12px; }
+.live-calculation__results .live-calculation__raw-output > summary { min-height:40px; display:flex; align-items:center; }
+
+@media (max-width:1100px), (max-height:699px) {
+  .app--calculator .live-calculation { padding:16px; }
+  .live-calculation__toolbar { padding:14px 16px 10px; }
+  .live-calculation__toolbar .live-calculation__message.is-invalid { max-height:none; overflow:visible; }
+  .live-calculation__results { display:block; min-height:0; overflow:visible; margin-top:12px; }
+  .live-calculation__tabs { position:static; }
+  .live-calculation__output-body { display:block; overflow:visible; padding:12px 0 0; }
+}
+@media (max-width:600px) {
+  .app--calculator .live-calculation { padding:17px; }
+  .live-calculation__toolbar { padding:0 0 10px; }
+  .live-calculation__header { flex-wrap:wrap; align-items:flex-start; gap:8px; }
+  .live-calculation__header h2 { font-size:18px; }
+  .live-calculation__header-actions { flex:1 1 100%; justify-content:flex-start; align-items:flex-start; }
+  .live-calculation__action { min-height:44px; white-space:normal; }
+  .live-calculation__header-actions .current-result-export { justify-items:start; max-width:100%; }
+  .live-calculation__header-actions .current-result-export__status,
+  .live-calculation__header-actions .current-result-export__error { max-width:100%; text-align:left; }
+  .live-calculation__toolbar .live-calculation__message.is-updating { min-height:0; }
+  .live-calculation__tab,
+  .live-calculation__jump { min-height:44px; }
+  .live-calculation__tabs {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:5px;
+    overflow:visible;
+    padding:6px 0 8px;
+  }
+  .live-calculation__tab { min-width:0; padding:7px 8px; white-space:normal; text-align:center; }
+  .live-calculation__jump { grid-column:1 / -1; justify-content:center; margin-left:0; white-space:normal; }
+  .live-calculation__output-body { padding-top:10px; }
+}
+
 .live-calculation__cell.live-calculation__cell--year {
   min-width:0;
   padding-inline:8px;
