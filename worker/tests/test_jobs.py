@@ -39,26 +39,34 @@ class _StorageResult:
 
 
 class _StorageConn:
-    def __init__(self):
+    def __init__(self, mapping_rows=False):
         self.files = {}
+        self.mapping_rows = mapping_rows
+
+    def _result(self, row):
+        if row is not None and self.mapping_rows:
+            row = dict(zip(("bucket", "object_key", "content_type", "size_bytes", "sha256", "body"), row))
+        return _StorageResult(row)
+
     def execute(self, sql, params):
         if sql.lstrip().startswith("insert into public.private_files"):
             bucket, key, body, content_type, size, sha = params
             if (bucket, key) in self.files:
-                return _StorageResult(None)
+                return self._result(None)
             self.files[(bucket, key)] = [bucket, key, content_type, size, sha, body]
-            return _StorageResult(tuple(self.files[(bucket, key)][:5]))
+            return self._result(tuple(self.files[(bucket, key)][:5]))
         bucket, key = params
         row = self.files.get((bucket, key))
         if row is None:
-            return _StorageResult(None)
+            return self._result(None)
         if "body" in sql:
-            return _StorageResult(tuple(row))
-        return _StorageResult(tuple(row[:5]))
+            return self._result(tuple(row))
+        return self._result(tuple(row[:5]))
 
 
-def test_private_storage_insert_is_immutable_and_reads_verify_hash_and_size():
-    conn = _StorageConn()
+@pytest.mark.parametrize("mapping_rows", [False, True])
+def test_private_storage_insert_is_immutable_and_reads_verify_hash_and_size(mapping_rows):
+    conn = _StorageConn(mapping_rows)
     content = b"private workbook"
     digest = hashlib.sha256(content).hexdigest()
     metadata = put_private_file(conn, "model-templates", "model/v1/file.xlsx", content, expected_sha256=digest)

@@ -1,6 +1,7 @@
 """Private workbook/export storage backed by the shared PostgreSQL database."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 import hashlib
 from pathlib import Path
 from typing import Any
@@ -23,8 +24,13 @@ def _validate(bucket: str, key: str) -> None:
         raise PrivateStorageError("INVALID_KEY", "Invalid private file key.")
 
 
-def _metadata(row: tuple[Any, ...]) -> dict[str, Any]:
-    bucket, key, content_type, size_bytes, sha256 = row[:5]
+def _metadata(row: tuple[Any, ...] | Mapping[str, Any]) -> dict[str, Any]:
+    if isinstance(row, Mapping):
+        bucket, key, content_type, size_bytes, sha256 = (
+            row["bucket"], row["object_key"], row["content_type"], row["size_bytes"], row["sha256"]
+        )
+    else:
+        bucket, key, content_type, size_bytes, sha256 = row[:5]
     _validate(bucket, key)
     if (
         content_type != PRIVATE_FILE_CONTENT_TYPE
@@ -76,8 +82,8 @@ def get_private_file(conn, bucket: str, key: str) -> dict[str, Any] | None:
     ).fetchone()
     if not row:
         return None
-    info = _metadata(row[:5])
-    body = bytes(row[5])
+    info = _metadata(row)
+    body = bytes(row["body"] if isinstance(row, Mapping) else row[5])
     if len(body) != info["size_bytes"] or hashlib.sha256(body).hexdigest() != info["sha256"]:
         raise PrivateStorageError("CHECKSUM_MISMATCH", "Stored file checksum verification failed.")
     return {**info, "body": body}
