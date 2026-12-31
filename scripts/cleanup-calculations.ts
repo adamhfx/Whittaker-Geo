@@ -1,11 +1,10 @@
 import pg from "pg";
 
 const { Client } = pg;
-const connectionString =
-  process.env.RETENTION_DATABASE_URL ?? process.env.DATABASE_URL;
+const connectionString = process.env.RETENTION_DATABASE_URL;
 
 if (!connectionString) {
-  console.error("RETENTION_DATABASE_URL or DATABASE_URL is required.");
+  console.error("RETENTION_DATABASE_URL is required.");
   process.exit(1);
 }
 

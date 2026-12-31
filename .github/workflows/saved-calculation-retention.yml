@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   cleanup:
-    if: vars.CALCULATION_RETENTION_CLEANUP_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && vars.CALCULATION_RETENTION_CLEANUP_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

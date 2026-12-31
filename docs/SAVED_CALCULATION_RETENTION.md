@@ -22,9 +22,19 @@ configure both of these in the repository's Actions settings:
 
 - Repository variable `CALCULATION_RETENTION_CLEANUP_ENABLED` set to `true`.
 - Secret `RETENTION_DATABASE_URL` containing the PostgreSQL connection string
-  for the database with the migration applied.
+  for a dedicated restricted login in the database with the migration applied.
 
-The workflow runs daily at 05:17 UTC. It does not run while the variable is
+The cleanup login needs CONNECT on the database, USAGE on `public`,
+SELECT of only `user_id` and `enabled` on `public.calculation_retention`, and
+EXECUTE on `public.cleanup_expired_calculations(uuid)`. It needs no direct access
+to calculations, runs, jobs, private files, account details, or inner deletion
+functions. Keep role administration, schema creation and RLS bypass disabled.
+Use a verified TLS connection and store the connection only in the encrypted
+Actions secret. The command requires this dedicated connection and does not
+fall back to the application's broader `DATABASE_URL`.
+
+The workflow runs from `main` daily at 05:17 UTC; manual dispatch from other
+branches is skipped. It does not run while the variable is
 disabled; if enabled without the secret, the run fails visibly so the schedule
 cannot appear healthy while doing no cleanup. Cleanup is account-scoped and
 processes each account in its own transaction. Because the run is daily, a
