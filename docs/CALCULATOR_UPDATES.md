@@ -1,32 +1,45 @@
 # Calculator interface and saved-data updates
 
-The Form and Spreadsheet layouts share the same inputs, draft, validation,
-options, model version, and calculation results. The selected layout is stored
-on the device. The bundled preview uses the recorded approved 2.2 model, with
+The calculator uses one spreadsheet-style input view, with no layout switcher
+or stored layout preference. Drafts, validation, options, model versions and
+calculation results retain their existing behavior. The bundled preview uses
+the recorded approved 2.2 model, with
 202 editable inputs. Owner-local previews calculate against its private workbook;
 the public production preview still requires sign-in to calculate. Spreadsheet
 worksheets follow the six input blocks in the
 client's calculation workbook, with year and facility-tier groups expanded
-vertically. The play-ID reference opens by default in both layouts.
+vertically. The play-ID reference opens by default.
 
 Numeric inputs are capped at 240px and other input controls at 320px, shrinking
-to fit smaller screens. The desktop input pane is 380–460px wide and results
+to fit smaller screens. The desktop input pane is 480–620px wide, aiming for
+a 2:5 input/results split on larger screens, and results
 fill the remaining width. Desktop results remain on the right of the input editor;
 smaller screens stack results beneath the inputs. Inputs remain in one reading
-column in both layouts.
+column.
 
-The input pane keeps its view switcher and current section in a compact header.
-Form includes a numbered section selector and Previous/Next section buttons.
-On taller desktop windows, only the input body scrolls and spreadsheet tabs
-stay visible at the bottom. Short tab labels retain the full worksheet names
-for assistive technology. Smaller windows use normal page scrolling, with the
-section selector available in both layouts. Form inputs use the
-same subsection headings as the workbook, with units on a separate line.
+The six worksheet tabs sit at the top of the input pane in a compact, wrapping
+grid. Previous/Next buttons follow each section's content and move focus to the
+next section heading. On taller desktop windows, only the input body scrolls;
+the tabs and a footer breadcrumb stay visible. The breadcrumb tracks the current
+section and subsection, year or facility tier. Short tab labels retain the full
+worksheet names for assistive technology. Smaller windows use normal page
+scrolling. Inputs use the workbook subsection headings, with units on a separate line.
 Phone controls use 16px text and navigation targets are at least 44px tall.
 Repeated spreadsheet column headings remain available to screen readers while
 the visible grid focuses on the fields. The open play-ID reference presents
-all seven plays as compact cards with their original values and a selected
-play indicator.
+all seven plays as compact cards with a selected play indicator. Editing a preset
+curve parameter switches to G — Custom and copies all four displayed parameters
+before applying the edit. The Custom card shows the user's current curve values.
+Equivalent numeric edits retain the preset; display rounding never changes the
+copied values.
+
+The source-workbook heading audit covers all 202 editable fields. Reservoir,
+opex and fiscal subsection headings are visible; repeated fiscal headings are
+combined into one block each. Drilling has explicit Vertical drilling, Lateral
+drilling and Other cost assumptions headings. Schedule years and gas/oil facility
+tiers provide the repeated group context. The seven reservoir balancing outputs
+use the source Production Model Balancing heading; calculated lateral length
+remains separate under Wellbore and Completion Design feedback.
 
 Results use a matching desktop pane: calculation actions, status and output
 views stay visible while the output body scrolls. Financial metrics precede
@@ -60,29 +73,30 @@ deleted source during a concurrent deletion. See
 
 ## Validation
 
-- TypeScript check, 131 application tests, and production Next.js build passed.
+- TypeScript check, 135 application tests, and production Next.js build passed.
 - A fresh local LibreOffice calculation used the approved 2.2 runtime. In the
   browser, changing the gas price multiplier from 1 to 1.1 changed investor NPV
   at the selected discount rate from $61.48M to $70.88M; resetting to 1 restored
-  $61.48M. Results remained visible when switching between layouts.
+  $61.48M.
 - Three focused Python export tests passed, covering merged/centered dense
   headings, preservation of numeric cells, hidden-column compaction, and chart
   identity colors. The existing values-only export regression also passed.
-- Browser review exercised all six sections in both layouts at a 390px viewport;
-  input areas and pages had no horizontal overflow. Desktop numeric controls
-  measured 240px. Results are shown on the right on desktop and below inputs
-  on smaller screens. The narrower pane measured 430px at a 1280px viewport,
-  with 761px for results; both layouts also passed a 390px overflow check.
-- Browser review verified edits survive layout changes, grouped numbers display
+- Browser review exercised all six unified sections at 1280×900 and 390×844;
+  input areas, tabs and pages had no horizontal overflow. The input pane measured
+  480px with 711px for results at 1280px, and 523px with 1308px for results at
+  1920px. Results remain alongside desktop inputs and stack below on phones.
+- Browser review verified grouped numbers display
   correctly, full precision remains available, the reference opens by default,
   and normal/expanded chart legends use the requested colors.
-- The revised input pane was exercised across all six sections in both layouts
-  at 1280×900 and 390×844. No input was clipped, no input body or page had
-  horizontal overflow, and all 21 live dashboard metrics survived navigation.
-  Keyboard scrolling to the end left the desktop worksheet tabs visible. The
-  desktop page had no outer vertical scroll; a 1280×650 window used page flow
-  with its section selector available. The changed-input/reset calculation
-  above was repeated successfully through the revised interface.
+- The desktop page has no outer vertical scroll. Top tabs and the breadcrumb
+  remain visible while the input body scrolls. At the fiscal section end, the
+  breadcrumb identifies Regional CIT Rates and Next is disabled. Previous/Next
+  navigation resets the body and focuses the destination heading.
+- Editing preset C's b-factor from 0.3 to 0.31 selected G — Custom, copied the
+  other three values (0.5, 7 and 0.15) without display rounding, updated the
+  selected reference card and produced a fresh $61.85M NPV. Restoring C returned
+  $61.48M. The original custom values were restored after the browser check.
+  Equivalent numeric edits retain their preset; invalid edits retain validation.
 - Results review covered the persistent actions/view controls, 21 dashboard
   metrics and seven charts at desktop and phone widths. All three annual
   tables retained every column; the cash-flow default showed 6 of 28 columns.

@@ -8,7 +8,7 @@ Historical release state (2026-10-26): the user explicitly approved and activate
 
 ## Calculator workspace
 
-Choosing **New calculation** in **Calculators** opens a dedicated full-width workspace. The library sidebar gives way to a toolbar with save actions and an input pane beside live results. The input pane keeps layout controls and section navigation within reach. **Run history** is a collapsed disclosure below the editor. The back button returns to the calculator library (or Saved Calculations for an existing saved project); browser Back, direct links, and session drafts retain the existing route and recovery behavior. Smaller screens stack inputs and results.
+Choosing **New calculation** in **Calculators** opens a dedicated full-width workspace. The library sidebar gives way to a toolbar with save actions and a spreadsheet-style input pane beside live results. Six section tabs sit at the top; Previous/Next buttons follow each section's content, and a footer breadcrumb tracks the current subsection. There is one input view. **Run history** is a collapsed disclosure below the editor. The back button returns to the calculator library (or Saved Calculations for an existing saved project); browser Back, direct links, and session drafts retain the existing route and recovery behavior. Smaller screens stack inputs and results.
 
 ## Preview the approved model locally
 

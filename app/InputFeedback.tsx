@@ -4,13 +4,13 @@ import type {InputFeedbackSpec,InputFeedbackValue} from "@/lib/types";
 import {formatOutputValue} from "@/lib/live-calculation";
 import "./input-feedback.css";
 
-export function InputFeedback({specs,values,isStale}:{specs:InputFeedbackSpec[];values?:InputFeedbackValue[];isStale:boolean}) {
+export function InputFeedback({specs,values,isStale,title="Calculated feedback"}:{specs:InputFeedbackSpec[];values?:InputFeedbackValue[];isStale:boolean;title?:string}) {
   const headingId=useId();
   if (!specs.length) return null;
   const calculated=values !== undefined;
   const visible=specs.filter(spec => !calculated || values.some(item=>item.id===spec.id && item.value !== null && item.value !== ""));
   return <section className="input-feedback" aria-labelledby={headingId}>
-    <header><h4 id={headingId}>Calculated feedback</h4>
+    <header><h4 id={headingId}>{title}</h4>
       <span className={isStale ? "input-feedback__status is-stale" : "input-feedback__status"}>
         {!calculated ? "Not calculated yet" : isStale ? "Inputs changed" : "Current results"}
       </span>
