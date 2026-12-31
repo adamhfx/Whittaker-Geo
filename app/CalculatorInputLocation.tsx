@@ -30,7 +30,7 @@ export function CalculatorInputLocation({ sectionName, scopeKey, scrollRegionRef
         if (active.tagName === "SUMMARY") {
           const parentTitle = active.closest(".model-input-matrix__section")?.querySelector("h4")?.textContent?.trim();
           if (parentTitle) next.push(parentTitle);
-          const title = (active.firstElementChild?.textContent ?? active.textContent)?.trim();
+          const title = (active.dataset.locationLabel ?? active.firstElementChild?.textContent ?? active.textContent)?.trim();
           if (title && title !== next[0]) next.push(title);
         } else if (active.textContent?.trim()) {
           next.push(active.textContent.trim());

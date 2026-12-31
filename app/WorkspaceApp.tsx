@@ -16,12 +16,14 @@ import "./model-editor.css";
 import {
   ArrowLeft,
   ArrowRight,
+  ChevronDown,
   Copy,
   Download,
   FlaskConical,
   FolderOpen,
   Gauge,
   History,
+  Info,
   LogOut,
   Plus,
   Pencil,
@@ -1804,8 +1806,20 @@ function TypeWellReference({ table, currentPlay, customValues }: { table: FieldR
 
   return (
     <details ref={disclosure} id={table.id} className="model-field-reference model-type-well__reference" open>
-      <summary>{table.title}</summary>
-      <CalculatorPlayReference table={table} currentPlay={currentPlay} customValues={customValues} />
+      <summary data-location-label={table.title}>
+        <span className="model-type-well__summary-main">
+          <Info size={18} aria-hidden="true" />
+          <span className="model-type-well__summary-copy">
+            <span className="model-type-well__eyebrow">Reference guide</span>{" "}
+            <span className="model-type-well__title">{table.title}</span>
+          </span>
+        </span>
+        <ChevronDown size={16} className="model-type-well__chevron" aria-hidden="true" />
+      </summary>
+      <div className="model-type-well__content">
+        <p className="model-type-well__hint">For reference. Choose a play or edit curve values in the inputs above.</p>
+        <CalculatorPlayReference table={table} currentPlay={currentPlay} customValues={customValues} />
+      </div>
     </details>
   );
 }

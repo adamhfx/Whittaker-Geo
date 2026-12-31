@@ -27,9 +27,12 @@ scrolling. Inputs use the workbook subsection headings, with units on a separate
 Phone controls use 16px text and navigation targets are at least 44px tall.
 Repeated spreadsheet column headings remain available to screen readers while
 the visible grid focuses on the fields. The open play-ID reference presents
-all seven plays as compact cards with a selected play indicator. Editing a preset
-curve parameter switches to G — Custom and copies all four displayed parameters
-before applying the edit. The Custom card shows the user's current curve values.
+all seven plays as compact cards with a selected play indicator.
+The collapsible reference has a pale blue information panel, an information icon,
+and a Reference guide label to distinguish it from editable input rows. Its curve
+values use plain definition text rather than input-like boxes.
+Editing a preset curve parameter switches to G — Custom and copies all four
+displayed parameters before applying the edit. The Custom card shows the user's current curve values.
 Equivalent numeric edits retain the preset; display rounding never changes the
 copied values.
 
@@ -88,6 +91,10 @@ deleted source during a concurrent deletion. See
 - Browser review verified grouped numbers display
   correctly, full precision remains available, the reference opens by default,
   and normal/expanded chart legends use the requested colors.
+- The informational play reference was reviewed expanded and collapsed at desktop
+  and 390px phone widths. Enter and Space toggle the disclosure; all seven play
+  cards remain read-only, the selected card stays highlighted, and the panel has
+  no horizontal overflow.
 - The desktop page has no outer vertical scroll. Top tabs and the breadcrumb
   remain visible while the input body scrolls. At the fiscal section end, the
   breadcrumb identifies Regional CIT Rates and Next is disabled. Previous/Next
