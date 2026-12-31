@@ -623,6 +623,102 @@
   }
 }
 
+/* Reference guidance is visually separate from editable assumptions. */
+.model-type-well__reference.model-field-reference {
+  min-width:0;
+  margin-top:12px;
+  padding:0;
+  overflow:hidden;
+  border:1px solid #bfd2dc;
+  border-radius:10px;
+  background:#edf4f7;
+}
+.model-type-well__reference > summary {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+  min-height:44px;
+  margin:0;
+  padding:12px 14px;
+  border:0;
+  border-radius:0;
+  color:var(--brand-navy-dark);
+  background:#edf4f7;
+  cursor:pointer;
+  list-style:none;
+  user-select:none;
+}
+.model-type-well__reference > summary::-webkit-details-marker { display:none; }
+.model-type-well__reference > summary::marker { content:""; }
+.model-type-well__reference[open] > summary { margin-bottom:0; }
+.model-type-well__reference > summary:focus-visible {
+  outline:2px solid var(--primary);
+  outline-offset:-3px;
+}
+.model-type-well__summary-main {
+  display:flex;
+  flex:1 1 auto;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+}
+.model-type-well__summary-main > svg {
+  flex:0 0 18px;
+  width:18px;
+  height:18px;
+  color:#315f78;
+}
+.model-type-well__summary-copy { display:grid; gap:2px; min-width:0; }
+.model-type-well__eyebrow {
+  color:#4e7082;
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:.035em;
+  line-height:1.2;
+  text-transform:uppercase;
+}
+.model-type-well__title {
+  min-width:0;
+  color:var(--brand-navy-dark);
+  font-size:14px;
+  font-weight:650;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+}
+.model-type-well__chevron {
+  flex:0 0 18px;
+  width:18px;
+  height:18px;
+  color:#4e7082;
+  transition:transform 160ms ease;
+}
+.model-type-well__reference[open] > summary .model-type-well__chevron { transform:rotate(180deg); }
+.model-type-well__content {
+  display:grid;
+  gap:10px;
+  min-width:0;
+  padding:12px 14px 14px;
+  border-top:1px solid #c9dae3;
+  background:#edf4f7;
+}
+.model-type-well__hint { margin:0; color:#4e7082; font-size:12px; line-height:1.4; }
+.model-type-well__reference .calculator-play-reference { min-width:0; }
+.model-type-well__reference .calculator-play-reference__metric {
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+}
+@media (prefers-reduced-motion:reduce) {
+  .model-type-well__chevron { transition:none; }
+}
+@media (max-width:600px) {
+  .model-type-well__reference > summary { gap:8px; padding:10px 11px; }
+  .model-type-well__summary-main { gap:8px; }
+  .model-type-well__content { gap:8px; padding:10px 11px 12px; }
+}
+
 /* Results mirror the input pane: stable actions, with a single output scroller on tall desktop. */
 @media (min-width:1101px) and (min-height:700px) {
   .app--calculator .model-workbench > .model-live-panel {
