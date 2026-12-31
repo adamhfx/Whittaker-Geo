@@ -1,9 +1,5 @@
 import type { Field, InputValues } from "./types";
 
-export type CalculatorInputView = "form" | "spreadsheet";
-
-export const CALCULATOR_INPUT_VIEW_STORAGE_KEY = "whittaker-geo:calculator-input-view";
-
 export type WorksheetInputRow = {
   rowNumber: number;
   field: Field;
@@ -16,10 +12,6 @@ export type WorksheetInputSection = {
   title: string;
   rows: WorksheetInputRow[];
 };
-
-export function calculatorInputViewFromStorage(value: string | null): CalculatorInputView {
-  return value === "spreadsheet" ? "spreadsheet" : "form";
-}
 
 export function worksheetSectionTitle(groupId: string, field: Field) {
   const label = field.label.toLowerCase();
@@ -61,24 +53,28 @@ export function buildWorksheetInputSections(
   inputs: InputValues,
   presetValues?: ReadonlyMap<string, string | number>,
 ): WorksheetInputSection[] {
-  const sections: WorksheetInputSection[] = [];
-  let rowNumber = 0;
+  const sectionsByTitle = new Map<string, WorksheetInputSection>();
 
   for (const field of fields) {
     const title = worksheetSectionTitle(groupId, field);
-    let section = sections[sections.length - 1];
-    if (!section || section.title !== title) {
-      section = { id: `${groupId}-${sections.length}`, title, rows: [] };
-      sections.push(section);
+    let section = sectionsByTitle.get(title);
+    if (!section) {
+      section = { id: `${groupId}-${sectionsByTitle.size}`, title, rows: [] };
+      sectionsByTitle.set(title, section);
     }
     const presetValue = presetValues?.get(field.id);
     section.rows.push({
-      rowNumber: ++rowNumber,
+      rowNumber: 0,
       field,
       value: presetValue !== undefined ? presetValue : inputs[field.id],
-      readOnly: presetValue !== undefined,
+      readOnly: false,
     });
   }
 
-  return sections;
+  let rowNumber = 0;
+  for (const section of sectionsByTitle.values()) {
+    for (const row of section.rows) row.rowNumber = ++rowNumber;
+  }
+
+  return [...sectionsByTitle.values()];
 }
