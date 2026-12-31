@@ -3,9 +3,9 @@
 The calculator uses one spreadsheet-style input view, with no layout switcher
 or stored layout preference. Drafts, validation, options, model versions and
 calculation results retain their existing behavior. The bundled preview uses
-the prepared December 19 model (`2.3.0-candidate.1`), with
+the approved and active December 19 model (`2.3.0-candidate.1`), with
 202 editable inputs. Owner-local previews calculate against its private workbook;
-the public production preview still requires sign-in to calculate. Spreadsheet
+production calculations use the authenticated live calculation route. Spreadsheet
 worksheets follow the six input blocks in the
 client's calculation workbook, with year and facility-tier groups expanded
 vertically. The play-ID reference opens by default.
@@ -76,11 +76,12 @@ deleted source during a concurrent deletion. See
 
 ## Validation
 
-- The December 19 candidate passed a fresh saved-Excel baseline comparison across
+- The approved December 19 release passed a fresh saved-Excel baseline comparison across
   4,582 values, six changed-input/blank scenarios, exact reset and the two-tab,
   eight-chart export. Browser NPV was $111.87M at the source's 19% discount rate;
   gas-price multiplier 1.1 changed it to $124.60M and restoring 1 returned
-  $111.87M. Older monetary examples below describe the prior 2.2 interface review.
+  $111.87M. The same baseline/change/reset values were verified in the live
+  calculation route. Older monetary examples below describe the prior 2.2 interface review.
 - TypeScript check, 136 application tests, 79 worker tests, and production
   Next.js build passed for the December workbook update.
 - A fresh local LibreOffice calculation used the approved 2.2 runtime. In the
@@ -128,13 +129,14 @@ deleted source during a concurrent deletion. See
 
 ## Release state
 
-The December workbook is prepared and validated locally; production rollout is
-pending hosting/database access. Apply migration 010 before releasing the account
-controls, and configure the daily cleanup workflow
-as described in the retention instructions. No hosted scheduler or credential
-was configured. The approved local engine was revalidated as described above;
-fresh native Excel numerical parity was not revalidated. These changes preserve
-the calculation model and numeric data.
+The December 19 model (`2.3.0-candidate.1`) is approved and active in production
+through release merge commit `526ec2dc748567f688935a13356c087413a8d2d9`. Live
+review confirmed saved calculations, runs, and exports in the account controls.
+Canceling the delete confirmation preserved existing data; no user data was
+changed. Retention migration 010 has been applied. Daily cleanup scheduler
+configuration is still pending; see the retention instructions. The live review
+did not verify receiving a newly downloaded export file or fresh native Excel
+numerical parity.
 The worker suite includes the dictionary-row private-storage regression needed
 for candidate registration. The two loopback HTTP tests ran with explicit local
 socket access after the sandbox blocked those sockets in the first pass.

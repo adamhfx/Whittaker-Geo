@@ -4,7 +4,7 @@ export const previewManifest = {
   "version": "2.3.0-candidate.1",
   "name": "Resource-to-Value Economic Model",
   "description": "Model reservoir and production assumptions, a 20-year development schedule, costs, commodity prices, fiscal sharing, and annual project results.",
-  "releaseStatus": "review_required",
+  "releaseStatus": "approved",
   "groups": [
     {
       "id": "reservoir",
@@ -3485,5 +3485,6 @@ export const previewManifest = {
   ]
 } as const;
 export const previewApproval = {
-  "approved": false
+  "approved": true,
+  "approvedAt": "2026-12-31T22:55:56.687028+00:00"
 } as const;
