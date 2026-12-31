@@ -13,7 +13,7 @@
 .annual-output__table td { font-variant-numeric:tabular-nums; white-space:nowrap; }
 .annual-output__table tbody tr:nth-child(even) td { background:var(--brand-paper,#f8f9f5); }
 .annual-output__table .is-year { position:sticky; left:0; z-index:2; min-width:64px; width:64px; max-width:64px; text-align:center; box-shadow:2px 0 0 var(--line); }
-.annual-output__table th.is-year { z-index:5; background:var(--brand-wash,#eef0e8); }
+.annual-output__table thead th.is-year { z-index:5; background:var(--brand-wash,#eef0e8); }
 .annual-output__top-scroll { position:sticky; top:0; z-index:5; overflow-x:scroll; overflow-y:hidden; height:20px; border:1px solid var(--line); border-radius:8px 8px 0 0; background:var(--brand-paper); scrollbar-color:var(--brand-olive,#596238) var(--brand-paper,#f8f9f5); }
 .app--calculator .annual-output__top-scroll { top:var(--calculator-toolbar-height,0px); }
 .app--calculator .model-live-panel .annual-output__top-scroll { top:0; }
