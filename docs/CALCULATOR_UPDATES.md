@@ -133,8 +133,11 @@ The December 19 model (`2.3.0-candidate.1`) is approved and active in production
 through release merge commit `526ec2dc748567f688935a13356c087413a8d2d9`. Live
 review confirmed saved calculations, runs, and exports in the account controls.
 Canceling the delete confirmation preserved existing data; no user data was
-changed. Retention migration 010 has been applied. Daily cleanup scheduler
-configuration is still pending; see the retention instructions. The live review
+changed. Retention migration 010 has been applied. Daily cleanup is enabled
+using a dedicated restricted login and encrypted Actions secret; it runs from
+`main` at 05:17 UTC. Existing account preferences remain unchanged. See the
+retention instructions. Its first verification run passed without deleting data.
+The live review
 did not verify receiving a newly downloaded export file or fresh native Excel
 numerical parity.
 The worker suite includes the dictionary-row private-storage regression needed

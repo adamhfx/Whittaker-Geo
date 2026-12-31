@@ -1,5 +1,12 @@
 # Saved calculation deletion and retention
 
+Migration 010 and the restricted daily cleanup connection are enabled in the
+live application. The scheduler uses a dedicated login with the permissions
+below, stored only as an encrypted Actions secret. Existing account preferences
+remain unchanged; automatic deletion is off until an account owner opts in.
+The [initial verification run](https://github.com/adamhfx/Whittaker-Geo/actions/runs/53054351611)
+completed successfully without deleting data.
+
 Saved calculations remain in an account until its owner deletes them by
 default. The account settings page also offers an opt-in period in days,
 months, or years. The age starts at the calculation's most recent save, so
@@ -39,7 +46,7 @@ disabled; if enabled without the secret, the run fails visibly so the schedule
 cannot appear healthy while doing no cleanup. Cleanup is account-scoped and
 processes each account in its own transaction. Because the run is daily, a
 calculation may remain for up to about one additional day after its selected
-age. No remote credential or production database is configured by this change.
+age.
 
 To run the same cleanup manually from a trusted environment with the database
 connection available:
