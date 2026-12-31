@@ -1,4 +1,5 @@
 import type { Field, InputValues, Manifest } from "./types";
+import { editTypeWellParameter } from "./type-well-curve";
 
 const optionLabels: Record<string, string> = {
   oil: "Oil",
@@ -88,7 +89,9 @@ export function changeInput(
   id: string,
   value: string | number | null,
 ) {
-  const next = { ...inputs, [id]: value };
+  const next = manifest
+    ? editTypeWellParameter(manifest, inputs, id, value)
+    : { ...inputs, [id]: value };
   if (!manifest) return next;
 
   const field = manifest.fields.find((candidate) => candidate.id === id);

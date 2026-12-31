@@ -3,13 +3,19 @@ import type { FieldReferenceTable, InputValues } from "@/lib/types";
 type CalculatorPlayReferenceProps = {
   table: FieldReferenceTable;
   currentPlay?: InputValues[string];
+  customValues?: Record<string, string | number | null>;
 };
 
 function cellValue(row: Record<string, string>, key: string | undefined) {
   return key ? row[key] ?? "" : "";
 }
 
-export function CalculatorPlayReference({ table, currentPlay }: CalculatorPlayReferenceProps) {
+function customCellValue(values: Record<string, string | number | null>, key: string) {
+  const value = values[key];
+  return value == null || (typeof value === "string" && value.trim() === "") ? "Not set" : String(value);
+}
+
+export function CalculatorPlayReference({ table, currentPlay, customValues }: CalculatorPlayReferenceProps) {
   const playIdColumn = table.columns.find((column) => column.key === "playId") ?? table.columns[0];
   const playTypeColumn = table.columns.find((column) => column.key === "playType") ??
     table.columns.find((column) => column !== playIdColumn);
@@ -23,6 +29,7 @@ export function CalculatorPlayReference({ table, currentPlay }: CalculatorPlayRe
         {table.rows.map((row, index) => {
           const playId = cellValue(row, playIdColumn?.key);
           const isSelected = selectedPlay !== undefined && playId === selectedPlay;
+          const customValueMap = playId === "G" ? customValues : undefined;
           return (
             <li
               className="calculator-play-reference__item"
@@ -46,12 +53,13 @@ export function CalculatorPlayReference({ table, currentPlay }: CalculatorPlayRe
                 </dl>
                 {isSelected && <span className="calculator-play-reference__selected">Selected</span>}
               </div>
+              {customValueMap && <p className="calculator-play-reference__custom-note">Your custom inputs</p>}
               {metricColumns.length > 0 && (
                 <dl className="calculator-play-reference__metrics">
                   {metricColumns.map((column) => (
                     <div className="calculator-play-reference__metric" key={column.key}>
                       <dt>{column.label}</dt>
-                      <dd>{cellValue(row, column.key)}</dd>
+                      <dd>{customValueMap ? customCellValue(customValueMap, column.key) : cellValue(row, column.key)}</dd>
                     </div>
                   ))}
                 </dl>
