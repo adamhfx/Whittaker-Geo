@@ -31,8 +31,14 @@ export interface ModelUpgradeRepository {
     calculatorId: string,
     version: string,
   ): Promise<ModelUpgradeModel | null>;
+  /**
+   * Revalidate source ownership/revision and insert the copy atomically while
+   * holding the account lock, so deletion cannot race the final copy.
+   */
   saveCalculation(args: {
     userId: string;
+    sourceId: string;
+    sourceRevision: number;
     id: string;
     calculatorId: string;
     version: string;
@@ -235,6 +241,8 @@ export async function createModelUpgrade(
   try {
     const calculation = await repository.saveCalculation({
       userId,
+      sourceId,
+      sourceRevision: request.sourceRevision,
       id: request.idempotencyKey,
       calculatorId: source.calculator_id,
       version: request.targetVersion,

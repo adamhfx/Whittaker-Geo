@@ -1217,6 +1217,22 @@ body {
   outline: 0;
 }
 
+select.select:not([multiple]) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='m1 1 5 5 5-5' stroke='%23002d43' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 10px 7px;
+  padding-right: 40px;
+}
+
+@media (forced-colors: active) {
+  select.select:not([multiple]) {
+    appearance: auto;
+    background-image: none;
+  }
+}
+
 .group-nav button {
   border-left-width: 3px;
   border-radius: 0 10px 10px 0;

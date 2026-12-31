@@ -2,6 +2,7 @@
 
 import { CreditCard, LogOut, ShieldCheck, UserRound, Wrench } from "lucide-react";
 import { useState } from "react";
+import SavedCalculationSettings from "./SavedCalculationSettings";
 
 export type AccountSettingsUser = {
   email: string;
@@ -16,6 +17,7 @@ export type AccountSettingsProps = {
   onModels: () => void;
   onSubscription: () => void;
   onSignOut: () => void;
+  onDeleted?: () => void;
 };
 
 export default function AccountSettings({
@@ -24,6 +26,7 @@ export default function AccountSettings({
   onModels,
   onSubscription,
   onSignOut,
+  onDeleted,
 }: AccountSettingsProps) {
   const [photoFailed, setPhotoFailed] = useState(false);
   const displayName = user.name?.trim() || "Your account";
@@ -59,6 +62,8 @@ export default function AccountSettings({
         </div>
         <p className="small" style={{ margin: "19px 0 0" }}>Your name, email, and profile photo come from your sign-in account. Profile editing is managed by your identity provider.</p>
       </section>
+
+      <SavedCalculationSettings onDeleted={onDeleted} />
 
       <section className="card" style={{ marginTop: 16, maxWidth: 760, padding: 28 }} aria-labelledby="workspace-title">
         <div className="section-head" style={{ marginTop: 0 }}>

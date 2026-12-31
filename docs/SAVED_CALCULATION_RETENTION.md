@@ -1,0 +1,42 @@
+# Saved calculation deletion and retention
+
+Saved calculations remain in an account until its owner deletes them by
+default. The account settings page also offers an opt-in period in days,
+months, or years. The age starts at the calculation's most recent save, so
+editing and saving it restarts the period. Supported periods are 1–36,500 days,
+1–1,200 months, or 1–100 years.
+
+When an owner confirms a period that already has expired calculations, those
+calculations are removed immediately. Later expirations are processed by the
+daily cleanup. Deletion removes the saved calculation, its immutable run
+history, its queued jobs, and export files that are directly referenced by an
+owned run and have the expected account/run path. Unreferenced or malformed
+private files are left untouched.
+
+## Enable unattended cleanup
+
+Apply `database/migrations/010_saved_calculation_retention.sql` after the
+existing database migrations. The scheduled workflow uses GitHub Actions so it
+does not depend on the free Render web service staying awake. After migration,
+configure both of these in the repository's Actions settings:
+
+- Repository variable `CALCULATION_RETENTION_CLEANUP_ENABLED` set to `true`.
+- Secret `RETENTION_DATABASE_URL` containing the PostgreSQL connection string
+  for the database with the migration applied.
+
+The workflow runs daily at 05:17 UTC. It does not run while the variable is
+disabled; if enabled without the secret, the run fails visibly so the schedule
+cannot appear healthy while doing no cleanup. Cleanup is account-scoped and
+processes each account in its own transaction. Because the run is daily, a
+calculation may remain for up to about one additional day after its selected
+age. No remote credential or production database is configured by this change.
+
+To run the same cleanup manually from a trusted environment with the database
+connection available:
+
+```sh
+RETENTION_DATABASE_URL='postgresql://…' pnpm cleanup:calculations
+```
+
+The command reports aggregate counts only and does not print account IDs or
+saved calculation contents.

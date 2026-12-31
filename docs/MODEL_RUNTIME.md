@@ -1,24 +1,28 @@
 # Model runtime and local review
 
-The active model is `2.1.0-candidate.1`, based on the client’s `261026__EconMod Webpage GovRev Lock.xlsx`. It retains 195 operational inputs across six sections and a 20-year schedule, adds 28 explicitly mapped interim feedback values, and adopts the source’s 15% default discount rate and reorganized output columns. The original source workbook is never modified. Existing saved calculations remain pinned to their original version. One locked, unlabeled, unused grey/red cell with a broken validation reference is excluded. The private mapping records that exception.
+The latest prepared runtime and bundled preview is `2.3.0-candidate.1`, based on the supplied `261219_EconMod_GRF_AppVer.xlsx`. It has 202 editable inputs across six sections, a 20-year schedule, 25 mapped interim feedback values, 21 dashboard values, and eight charts. Both OUTPUT tabs now use the GRF names, and the dashboard adds Type Well Oil Production. The workbook's 18 changed example defaults are retained, including its `TEST` play/zone text and 19% discount rate. Existing saved calculation versions and the original source workbook remain unchanged.
+
+The last locally recorded approved production release is `2.2.0-candidate.1`, approved and activated on 2026-12-15. Preparing or deploying interface code does not advance the hosted active-model pointer. Registration, approval and activation of 2.3 remain separate release steps; the current generated preview does not claim approval.
+
+The 2.3 runtime passed a fresh LibreOffice baseline against 4,582 saved source values, including 2,963 numeric values, at relative tolerance 1e-8 and absolute tolerance 1e-5. Six scenarios passed: capex and gas-price increases, an oil example with matching units/curve, PSA fiscal terms, a custom decline curve, and blank schedule values entered as zero. Restoring all defaults reproduced the baseline. A checked values-only export contains the two allowed OUTPUT tabs and eight charts. Eight nested LET compatibility rewrites are confined to the runtime copy; no source formulas were edited. This is saved-cache baseline compatibility and changed-input runtime evidence, not independently recalculated Excel scenario parity. Detailed evidence remains in the private release folder.
 
 The public interface contains only input definitions, examples, guide text, validation, output view names, and the labels/units of the allowed interim feedback values. Calculation responses add their scalar values and number formats; source cells and formulas remain private. Source workbooks, runtime templates, cell mappings, presentation source ranges, preparation tools, checksums, and numerical review records remain in ignored owner-only folders. They must be supplied separately on another computer. Git does not synchronize them or `.env.local`.
 
-Current release state (2026-10-26): the user explicitly approved and activated `2.1.0-candidate.1`, with fresh Excel recalculation still unverified. The approval, exact immutable runtime identity, and validation evidence are recorded privately. The hosted 2.1 baseline and saved run matched the validated local reference, including all 28 interim values. Its 2,231 exported output values and number formats matched the stored result; the XLSX retained two tabs, three charts, A1 positioning, borders, and frozen annual headings. The new baseline uses a 15% discount rate and investor NPV of approximately $120.06M. Existing 2.0 projects and runs keep their pinned versions. GitHub application deployments do not independently change model approval or activation.
+Historical release state (2026-10-26): the user explicitly approved and activated `2.1.0-candidate.1`, with fresh Excel recalculation still unverified. The approval, exact immutable runtime identity, and validation evidence are recorded privately. The hosted 2.1 baseline and saved run matched the validated local reference, including all 28 interim values. Its 2,231 exported output values and number formats matched the stored result; the XLSX retained two tabs, three charts, A1 positioning, borders, and frozen annual headings. The new baseline uses a 15% discount rate and investor NPV of approximately $120.06M. Existing 2.0 projects and runs keep their pinned versions. GitHub application deployments do not independently change model approval or activation.
 
 ## Calculator workspace
 
-Choosing **New calculation** in **Calculators** opens a dedicated full-width workspace. The library sidebar gives way to a compact toolbar with save actions, horizontal input sections, and a wider form beside live results. **Run history** is a collapsed disclosure below the editor. The back button returns to the calculator library (or Saved Calculations for an existing saved project); browser Back, direct links, and session drafts retain the existing route and recovery behavior. Smaller screens stack inputs and results.
+Choosing **New calculation** in **Calculators** opens a dedicated full-width workspace. The library sidebar gives way to a toolbar with save actions and a spreadsheet-style input pane beside live results. Six section tabs sit at the top; Previous/Next buttons follow each section's content, and a footer breadcrumb tracks the current subsection. There is one input view. **Run history** is a collapsed disclosure below the editor. The back button returns to the calculator library (or Saved Calculations for an existing saved project); browser Back, direct links, and session drafts retain the existing route and recovery behavior. Smaller screens stack inputs and results.
 
-## Try the candidate locally
+## Preview the selected model locally
 
-The local review deliberately runs without changing the database's model approval. It uses a private engine bound to `127.0.0.1`, a matching-origin development route, and an explicit banner. It is unavailable in production builds even if review flags are present. Edits remain in the browser's session draft and do not create saved runs.
+The local preview deliberately runs without changing the database's model approval. It uses the exact selected runtime in a private engine bound to `127.0.0.1`, a matching-origin development route, and an explicit banner that distinguishes approved releases from prepared candidates. It is unavailable in production builds even if review flags are present. Edits remain in a version-specific browser session draft and do not create saved runs. Drafts from an older preview remain in browser storage and are not silently loaded into a different model version.
 
 Required private files:
 
 ```text
-models/state-rent/2.1.0-candidate.1.json
-private/models/state-rent/2.1.0-candidate.1.xlsx
+models/state-rent/2.3.0-candidate.1.json
+private/models/state-rent/2.3.0-candidate.1.xlsx
 ```
 
 Install `worker/requirements.txt` into `.venv`. Use LibreOffice 26.8.1 and a Python runtime with its matching UNO bridge. The prepared Windows installation on this PC is under `private/tooling/LibreOffice/program/`. Configure these ignored `.env.local` entries:
@@ -34,6 +38,18 @@ NEXT_PUBLIC_LOCAL_MODEL_REVIEW=true
 
 The two engine secret values must match because the Next server forwards requests to the private engine. Do not use a `NEXT_PUBLIC_` variable for that secret. The startup helper reads only its named local-review settings; it does not execute the environment file.
 
+After an approved model release, regenerate the sanitized preview with its
+matching private release record:
+
+```sh
+node scripts/generate-preview-manifest.mjs --manifest models/state-rent/2.3.0-candidate.1.json --approval-record private/models/state-rent/2.3.0-candidate.1.release-approval.json
+```
+
+Before approval, omit `--approval-record` to generate an explicitly unapproved preview.
+The generator requires the approval record to match the model version and runtime
+checksum. It publishes the approval state and timestamp only; source coordinates,
+formulas, private checksums, and reviewer identity remain outside the preview.
+
 Run in one PowerShell terminal from the repository root:
 
 ```powershell
@@ -48,9 +64,9 @@ http://127.0.0.1:3000/preview/calculations/new?calculator=state-rent&mode=exampl
 
 The first explicit **Calculate results** action warms Calc and takes longer. Editing never automatically evaluates the workbook. The last successful outputs and section feedback remain visible with an **Inputs changed** warning until **Update results** is clicked. Invalid edits show their validation errors while preserving the previous snapshot. Edits during an active request cancel that request, and late responses cannot be presented as current. Every requested evaluation rewrites the complete allowlisted input set, including blanks, before calculating. Temporary busy failures receive bounded retries. The process disables workbook macros and external updates and rejects formula errors on any sheet.
 
-Try a gas-price change, switch reservoir fluid and select its units, select one facilities year, and open an information circle. The dashboard includes eight summary values and three charts. Detailed output cells and accessible chart tables are available. Each chart has an **Expand** button for a larger modal view with the same current values; **← return**, Escape, or an outside click closes it and restores focus. Year columns use a compact width. On desktop, the compact header and independent input/results panes fit the available viewport. The panes use slim olive scrollbars; browser scrollbars and forced-color accessibility preferences retain their native appearance. Section changes preserve the page and results position without reloading the model. On smaller screens the calculator keeps its stacked layout. Guide dialogs support **← return**, outside click, and Escape, restore focus, and respect reduced-motion preferences. A fluid change clears incompatible units without converting the numeric quantity.
+Try a gas-price change, switch reservoir fluid and select its units, select one facilities year, and open an information circle. The dashboard includes model-specific summary values and charts. Detailed output cells and accessible chart tables are available. Each chart has an **Expand** button for a larger modal view with the same current values; **← return**, Escape, or an outside click closes it and restores focus. Year columns use a compact width. On desktop, the compact header and independent input/results panes fit the available viewport. The panes use slim olive scrollbars; browser scrollbars and forced-color accessibility preferences retain their native appearance. Section changes preserve the page and results position without reloading the model. On smaller screens the calculator keeps its stacked layout. Guide dialogs support **← return**, outside click, and Escape, restore focus, and respect reduced-motion preferences. A fluid change clears incompatible units without converting the numeric quantity.
 
-## Numerical evidence and limitations
+## Historical numerical evidence and limitations (2.1)
 
 A fresh LibreOffice calculation exposed an incompatibility in eight nested LET expressions: internal errors were being concealed by existing IFERROR formulas. The owner-only preparation tool builds a separate, cache-cleared runtime with equivalent inline expressions for those eight cells. No business assumptions or original source cells are changed.
 

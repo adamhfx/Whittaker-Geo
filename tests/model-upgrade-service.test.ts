@@ -84,13 +84,14 @@ function createRepository(
     source?: OwnedCalculation | null;
     targetModel?: ModelUpgradeModel | null;
     copies?: Map<string, OwnedCalculation>;
-    saveMode?: "normal" | "insert-then-duplicate" | "duplicate-only";
+    saveMode?: "normal" | "insert-then-duplicate" | "duplicate-only" | "source-disappeared" | "source-changed";
     findSource?: (count: number) => OwnedCalculation | null;
   } = {},
 ) {
   const copies = options.copies ?? new Map<string, OwnedCalculation>();
   let sourceReads = 0;
   let saves = 0;
+  let finalSaveArgs: Parameters<ModelUpgradeRepository["saveCalculation"]>[0] | null = null;
   const repository: ModelUpgradeRepository = {
     async findOwnedCalculation(id, owner) {
       if (owner !== userId) return null;
@@ -115,6 +116,11 @@ function createRepository(
     },
     async saveCalculation(args) {
       saves++;
+      finalSaveArgs = args;
+      if (options.saveMode === "source-disappeared")
+        throw new ModelUpgradeError(404, "Calculation not found.");
+      if (options.saveMode === "source-changed")
+        throw new ModelUpgradeError(409, "This project changed in another window.");
       if (options.saveMode === "duplicate-only")
         throw new DuplicateCalculationIdError();
       const calculation: OwnedCalculation = {
@@ -139,6 +145,9 @@ function createRepository(
     copies,
     get saves() {
       return saves;
+    },
+    get finalSaveArgs() {
+      return finalSaveArgs;
     },
   };
 }
@@ -202,6 +211,8 @@ test("creates an independent copy from current source edits, not only saved row 
   ]);
   assert.deepEqual(original, sourceCalculation());
   assert.equal(store.saves, 1);
+  assert.equal(store.finalSaveArgs?.sourceId, sourceId);
+  assert.equal(store.finalSaveArgs?.sourceRevision, 7);
 });
 
 test("hides calculations owned by another user and never inserts from them", async () => {
@@ -239,6 +250,22 @@ test("rechecks the source revision just before insert to catch a concurrent edit
       error instanceof ModelUpgradeError && error.status === 409,
   );
   assert.equal(store.saves, 0);
+});
+
+test("propagates a missing or changed source detected atomically by the final save", async () => {
+  for (const [saveMode, expectedStatus] of [
+    ["source-disappeared", 404],
+    ["source-changed", 409],
+  ] as const) {
+    const store = createRepository({ saveMode });
+    await assert.rejects(
+      createModelUpgrade(store.repository, userId, sourceId, request()),
+      (error: unknown) =>
+        error instanceof ModelUpgradeError && error.status === expectedStatus,
+    );
+    assert.equal(store.finalSaveArgs?.sourceId, sourceId);
+    assert.equal(store.finalSaveArgs?.sourceRevision, 7);
+  }
 });
 
 test("rechecks the active version just before insert", async () => {

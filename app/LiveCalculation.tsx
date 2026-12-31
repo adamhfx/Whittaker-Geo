@@ -72,12 +72,16 @@ export function LiveCalculation({
     !live.canRetry &&
     !!live.diagnosis?.workingInputs &&
     live.diagnosis.changes.length === 0;
+  const reviewInputId = live.status === "error" && !live.canRetry && onReviewInput
+    ? live.diagnosis?.changes[0]?.id
+    : undefined;
   const actionDisabled =
     live.status === "invalid" ||
     live.status === "updating" ||
     (live.status === "error" &&
       !live.canRetry &&
-      !canRetryInputDependentError);
+      !canRetryInputDependentError &&
+      !reviewInputId);
   const snapshot = useMemo(
     () => ({ result: live.result, isStale: effectiveIsStale }),
     [effectiveIsStale, live.result],
@@ -112,10 +116,11 @@ export function LiveCalculation({
       aria-labelledby={titleId}
       aria-busy={isUpdating}
     >
+      <div className="live-calculation__toolbar">
       <header className="live-calculation__header">
         <div>
           <div className="eyebrow">
-            {reviewMode ? "Local model review" : "Calculation results"}
+            {reviewMode ? manifest.releaseStatus === "approved" ? "Local calculation preview" : "Local model review" : "Calculation results"}
           </div>
           <h2 id={titleId}>Results</h2>
         </div>
@@ -132,7 +137,7 @@ export function LiveCalculation({
             <button
               type="button"
               className="btn primary live-calculation__action"
-              onClick={live.calculate}
+              onClick={reviewInputId ? () => onReviewInput?.(reviewInputId) : live.calculate}
               disabled={actionDisabled}
             >
               {isUpdating ? (
@@ -174,6 +179,7 @@ export function LiveCalculation({
         onReviewInput={onReviewInput}
         onRestoreInputs={onRestoreInputs}
       />
+      </div>
 
       {result && (
         <WorkbookOutputs result={result} manifest={manifest} help={help} />
@@ -193,16 +199,21 @@ export function WorkbookOutputs({
   help?: LiveHelp;
 }) {
   const [selectedViewId, setSelectedViewId] = useState("");
+  const outputBody = useRef<HTMLDivElement>(null);
+  const outputHeadingId = useId();
   const views = useMemo(() => {
     const available = new Set(result.outputSheets.map((sheet) => sheet.name));
-    if (manifest.outputViews) {
-      return manifest.outputViews.filter((view) => available.has(view.sheet));
-    }
-    return result.outputSheets.map((sheet) => ({
+    const listedViews = manifest.outputViews
+      ? manifest.outputViews.filter((view) => available.has(view.sheet))
+      : result.outputSheets.map((sheet) => ({
       id: sheet.name,
       name: sheet.name,
       sheet: sheet.name,
     }));
+    return [
+      ...listedViews.filter((view) => view.id === "executive-dashboard"),
+      ...listedViews.filter((view) => view.id !== "executive-dashboard"),
+    ];
   }, [manifest.outputViews, result.outputSheets]);
   const activeView =
     views.find((view) => view.id === selectedViewId) ??
@@ -214,6 +225,25 @@ export function WorkbookOutputs({
     : null;
   const helpText = activeView ? help?.outputViews?.[activeView.id] : undefined;
   const isExecutiveDashboard = activeView?.id === "executive-dashboard";
+
+  useEffect(() => {
+    outputBody.current?.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [activeView?.id]);
+
+  function jumpToCharts() {
+    const body = outputBody.current;
+    const heading = body?.querySelector<HTMLElement>(".output-presentation__charts-heading h4");
+    if (!body || !heading) return;
+    if (getComputedStyle(body).overflowY === "auto") {
+      body.scrollTo({ top: body.scrollTop + heading.getBoundingClientRect().top - body.getBoundingClientRect().top - 16, behavior: "instant" });
+    } else {
+      const toolbar = body.closest(".app--calculator")?.querySelector<HTMLElement>(".calculator-toolbar");
+      const sticky = toolbar && ["fixed", "sticky"].includes(getComputedStyle(toolbar).position);
+      heading.style.scrollMarginTop = `${sticky ? toolbar.getBoundingClientRect().height + 16 : 16}px`;
+      heading.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+    heading.focus({ preventScroll: true });
+  }
 
   if (!activeView || !activeSheet) {
     return (
@@ -239,14 +269,17 @@ export function WorkbookOutputs({
               (view.id === activeView.id ? " is-active" : "")
             }
             aria-pressed={view.id === activeView.id}
+            aria-controls={outputHeadingId + "-body"}
             onClick={() => setSelectedViewId(view.id)}
           >
             {view.name}
           </button>
         ))}
+        {isExecutiveDashboard && !!result.charts?.length && <button type="button" className="live-calculation__jump" onClick={jumpToCharts} aria-controls={outputHeadingId + "-body"}>Jump to charts</button>}
       </div>
-      <div className="live-calculation__output-heading">
-        <h3>{activeView.name}</h3>
+      <div className="live-calculation__output-body" ref={outputBody} id={outputHeadingId + "-body"} role="region" aria-labelledby={outputHeadingId} tabIndex={0}>
+      <div className={"live-calculation__output-heading" + (helpText ? "" : " is-visually-hidden")}>
+        <h3 id={outputHeadingId}>{activeView.name}</h3>
         {helpText && (
           <HelpDialog
             title={activeView.name}
@@ -266,6 +299,7 @@ export function WorkbookOutputs({
       ) : (
         <OutputTable sheet={activeSheet} label={activeView.name} />
       )}
+      </div>
     </div>
   );
 }
@@ -316,6 +350,7 @@ function LiveStatus({
         className="live-calculation__message is-invalid"
         role="status"
         aria-live="polite"
+        tabIndex={0}
       >
         <p>Complete the required inputs before calculating.</p>
         <ul>
@@ -385,7 +420,7 @@ function LiveStatus({
       </ul>
     );
     return (
-      <div className="live-calculation__message is-invalid live-calculation__input-diagnosis" role="alert">
+      <div className="live-calculation__message is-invalid live-calculation__input-diagnosis" role="alert" tabIndex={0}>
         <strong>{changes.length === 1
           ? `Calculation stopped after changing ${changes[0].label}.`
           : "The model couldn’t calculate this combination of inputs."}</strong>

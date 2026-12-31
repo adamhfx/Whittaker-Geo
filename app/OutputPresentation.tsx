@@ -4,6 +4,8 @@ import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, Maximize2 } from "lucide-react";
 import type { LiveChart, LiveSummaryItem } from "@/lib/types";
 import { formatOutputValue } from "@/lib/live-calculation";
+import { chartSeriesColor } from "@/lib/chart-series-color";
+import { chartViewBoxWidth, outputSummarySections } from "@/lib/output-presentation";
 import "./output-presentation.css";
 
 type OutputPresentationProps = {
@@ -11,26 +13,35 @@ type OutputPresentationProps = {
   charts?: LiveChart[];
 };
 
-const SERIES_COLORS = [
-  "#002d43",
-  "#596238",
-  "#49778b",
-  "#b28b4c",
-  "#758b63",
-  "#8e6262",
-];
-
 /** Compact dashboard summary and chart view built from values already allowlisted by the worker. */
 export function OutputPresentation({ summary = [], charts = [] }: OutputPresentationProps) {
+  const presentationRef = useRef<HTMLElement>(null);
+  const summaryHeadingRef = useRef<HTMLHeadingElement>(null);
+  const chartHeadingId = `${useId()}-charts`;
+  const sections = outputSummarySections(summary);
+
   if (summary.length === 0 && charts.length === 0) return null;
 
-  const sections = groupSummary(summary);
+  function backToSummary() {
+    const presentation = presentationRef.current;
+    if (!presentation) return;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+    const outputBody = presentation.closest<HTMLElement>(".live-calculation__output-body");
+    if (outputBody && getComputedStyle(outputBody).overflowY === "auto") outputBody.scrollTo({ top: 0, behavior });
+    else {
+      const toolbar = presentation.closest<HTMLElement>(".app--calculator")?.querySelector<HTMLElement>(".calculator-toolbar");
+      const stickyToolbar = toolbar && ["sticky", "fixed"].includes(getComputedStyle(toolbar).position);
+      presentation.style.scrollMarginTop = `${stickyToolbar ? Math.ceil(toolbar.getBoundingClientRect().height) + 16 : 16}px`;
+      presentation.scrollIntoView({ block: "start", behavior });
+    }
+    summaryHeadingRef.current?.focus({ preventScroll: true });
+  }
 
   return (
-    <section className="output-presentation" aria-label="Executive dashboard results">
-      {sections.map((section) => (
+    <section ref={presentationRef} className="output-presentation" aria-label="Executive dashboard results">
+      {sections.map((section, index) => (
         <section className="output-presentation__summary" key={section.name}>
-          {sections.length > 1 && <h4>{section.name}</h4>}
+          <h4 ref={index === 0 ? summaryHeadingRef : undefined} tabIndex={index === 0 ? -1 : undefined}>{section.name}</h4>
           <div className="output-presentation__metrics">
             {section.items.map((sourceItem) => {
               const item = correctRatioDisplay(sourceItem);
@@ -50,28 +61,24 @@ export function OutputPresentation({ summary = [], charts = [] }: OutputPresenta
       ))}
 
       {charts.length > 0 && (
-        <div className="output-presentation__charts">
-          {charts.map((chart, index) => (
-            <ChartCard chart={chart} key={`${chart.title}-${index}`} />
-          ))}
-        </div>
+        <section className="output-presentation__chart-section" aria-labelledby={chartHeadingId}>
+          <div className="output-presentation__charts-heading">
+            <h4 id={chartHeadingId} tabIndex={-1}>Charts</h4>
+            {summary.length > 0 && (
+              <button type="button" className="output-presentation__back" onClick={backToSummary}>
+                Back to summary
+              </button>
+            )}
+          </div>
+          <div className="output-presentation__charts">
+            {charts.map((chart, index) => (
+              <ChartCard chart={chart} key={`${chart.title}-${index}`} />
+            ))}
+          </div>
+        </section>
       )}
     </section>
   );
-}
-
-function groupSummary(summary: LiveSummaryItem[]) {
-  const sections: { name: string; items: LiveSummaryItem[] }[] = [];
-  for (const item of summary) {
-    const name = item.section?.trim() || "Summary";
-    let section = sections.find((candidate) => candidate.name === name);
-    if (!section) {
-      section = { name, items: [] };
-      sections.push(section);
-    }
-    section.items.push(item);
-  }
-  return sections;
 }
 
 function correctRatioDisplay(item: LiveSummaryItem): LiveSummaryItem {
@@ -111,7 +118,7 @@ function ChartCard({ chart }: { chart: LiveChart }) {
   return (
     <article className="output-presentation__chart" aria-labelledby={headingId}>
       <header className="output-presentation__chart-header">
-        <h4 id={headingId}>{chart.title}</h4>
+        <h5 id={headingId}>{chart.title}</h5>
         <button
           ref={triggerRef}
           type="button"
@@ -179,7 +186,7 @@ function ChartContents({ chart, expanded = false }: { chart: LiveChart; expanded
           <li key={`${series.name}-${index}`}>
             <span
               className="output-presentation__legend-swatch"
-              style={{ backgroundColor: SERIES_COLORS[index % SERIES_COLORS.length] }}
+              style={{ backgroundColor: chartSeriesColor(series.name, index) }}
               aria-hidden="true"
             />
             {series.name}
@@ -219,7 +226,23 @@ function ChartContents({ chart, expanded = false }: { chart: LiveChart; expanded
 }
 
 function ChartSvg({ chart, values, unit, expanded = false }: { chart: LiveChart; values: number[]; unit?: string; expanded?: boolean }) {
-  const width = expanded ? 1200 : 720;
+  const [containerWidth, setContainerWidth] = useState(720);
+  const chartScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (expanded) return;
+    const container = chartScrollRef.current;
+    if (!container) return;
+    const measure = () => {
+      const nextWidth = container.clientWidth;
+      if (nextWidth > 0) setContainerWidth((current) => current === nextWidth ? current : nextWidth);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [expanded]);
+
+  const width = expanded ? 1200 : chartViewBoxWidth(containerWidth);
   const height = expanded ? 480 : 270;
   const left = 74;
   const right = 18;
@@ -248,7 +271,7 @@ function ChartSvg({ chart, values, unit, expanded = false }: { chart: LiveChart;
   const labelStep = Math.max(1, Math.ceil(chart.categories.length / 6));
 
   return (
-    <div className="output-presentation__chart-scroll" role="img" aria-label={`${chart.title}; ${chart.series.length} series over ${chart.categories.length} points${unit ? `, units ${unit}` : ""}`}>
+    <div ref={chartScrollRef} className="output-presentation__chart-scroll" role="img" aria-label={`${chart.title}; ${chart.series.length} series over ${chart.categories.length} points${unit ? `, units ${unit}` : ""}`}>
       <svg className="output-presentation__svg" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
         {ticks.map((tick, index) => {
           const position = y(tick);
@@ -272,7 +295,7 @@ function ChartSvg({ chart, values, unit, expanded = false }: { chart: LiveChart;
                       key={segmentIndex}
                       points={points.map((point) => `${point.x},${point.y}`).join(" ")}
                       className="output-presentation__line"
-                      style={{ stroke: SERIES_COLORS[seriesIndex % SERIES_COLORS.length] }}
+                      style={{ stroke: chartSeriesColor(series.name, seriesIndex) }}
                     />
                   ))}
                   {series.values.map((point, pointIndex) =>
@@ -283,7 +306,7 @@ function ChartSvg({ chart, values, unit, expanded = false }: { chart: LiveChart;
                         cy={y(point)}
                         r="2.5"
                         className="output-presentation__point"
-                        style={{ fill: SERIES_COLORS[seriesIndex % SERIES_COLORS.length] }}
+                        style={{ fill: chartSeriesColor(series.name, seriesIndex) }}
                       >
                         <title>{`${series.name}, point ${pointIndex + 1}: ${formatChartValue(point, unit)}`}</title>
                       </circle>
@@ -308,7 +331,7 @@ function ChartSvg({ chart, values, unit, expanded = false }: { chart: LiveChart;
                       height={Math.max(1, Math.abs(valueY - baseline))}
                       rx="1.5"
                       className="output-presentation__bar"
-                      style={{ fill: SERIES_COLORS[seriesIndex % SERIES_COLORS.length] }}
+                      style={{ fill: chartSeriesColor(series.name, seriesIndex) }}
                     >
                       <title>{`${series.name}, point ${categoryIndex + 1}: ${formatChartValue(value, unit)}`}</title>
                     </rect>

@@ -45,6 +45,47 @@ export function typeWellCurve(manifest: Manifest, inputs: InputValues) {
   return { selector, playId, presetValues, parameters };
 }
 
+function sameNumericValue(value: string | number | null, presetValue: string) {
+  if (value === null) return false;
+  const edited = typeof value === "number" ? value : value.trim() ? Number(value) : Number.NaN;
+  const preset = Number(presetValue);
+  return Number.isFinite(edited) && Number.isFinite(preset) && edited === preset;
+}
+
+/** Promote an edited displayed preset value to Custom while retaining the other displayed parameters. */
+export function editTypeWellParameter(
+  manifest: Manifest,
+  inputs: InputValues,
+  id: string,
+  value: string | number | null,
+): InputValues {
+  const next = { ...inputs, [id]: value };
+  const curve = typeWellCurve(manifest, inputs);
+  if (
+    !curve ||
+    !curve.parameters.has(id) ||
+    curve.presetValues.size !== curve.parameters.size ||
+    typeof curve.playId !== "string" ||
+    !/^[A-F]$/.test(curve.playId) ||
+    !curve.selector.options?.includes("G")
+  )
+    return next;
+
+  const displayedValue = curve.presetValues.get(id);
+  if (displayedValue !== undefined && sameNumericValue(value, displayedValue)) return inputs;
+
+  const promoted = { ...inputs };
+  for (const parameterId of curve.parameters.keys()) {
+    const presetValue = curve.presetValues.get(parameterId);
+    if (presetValue === undefined) return next;
+    const numericPresetValue = Number(presetValue);
+    if (!Number.isFinite(numericPresetValue)) return next;
+    promoted[parameterId] = parameterId === id ? value : numericPresetValue;
+  }
+  promoted[curve.selector.id] = "G";
+  return promoted;
+}
+
 export function typeWellCalculationInputs(manifest: Manifest, inputs: InputValues): InputValues {
   const curve = typeWellCurve(manifest, inputs);
   if (!curve?.presetValues.size) return inputs;
