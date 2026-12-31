@@ -3,7 +3,7 @@
 The calculator uses one spreadsheet-style input view, with no layout switcher
 or stored layout preference. Drafts, validation, options, model versions and
 calculation results retain their existing behavior. The bundled preview uses
-the recorded approved 2.2 model, with
+the prepared December 19 model (`2.3.0-candidate.1`), with
 202 editable inputs. Owner-local previews calculate against its private workbook;
 the public production preview still requires sign-in to calculate. Spreadsheet
 worksheets follow the six input blocks in the
@@ -76,7 +76,13 @@ deleted source during a concurrent deletion. See
 
 ## Validation
 
-- TypeScript check, 135 application tests, and production Next.js build passed.
+- The December 19 candidate passed a fresh saved-Excel baseline comparison across
+  4,582 values, six changed-input/blank scenarios, exact reset and the two-tab,
+  eight-chart export. Browser NPV was $111.87M at the source's 19% discount rate;
+  gas-price multiplier 1.1 changed it to $124.60M and restoring 1 returned
+  $111.87M. Older monetary examples below describe the prior 2.2 interface review.
+- TypeScript check, 136 application tests, 79 worker tests, and production
+  Next.js build passed for the December workbook update.
 - A fresh local LibreOffice calculation used the approved 2.2 runtime. In the
   browser, changing the gas price multiplier from 1 to 1.1 changed investor NPV
   at the selected discount rate from $61.48M to $70.88M; resetting to 1 restored
@@ -122,13 +128,15 @@ deleted source during a concurrent deletion. See
 
 ## Release state
 
-Changes are local and have not been pushed or deployed. Apply migration 010
-before releasing the account controls, and configure the daily cleanup workflow
+The December workbook is prepared and validated locally; production rollout is
+pending hosting/database access. Apply migration 010 before releasing the account
+controls, and configure the daily cleanup workflow
 as described in the retention instructions. No hosted scheduler or credential
 was configured. The approved local engine was revalidated as described above;
 fresh native Excel numerical parity was not revalidated. These changes preserve
 the calculation model and numeric data.
-The full worker pytest suite was not available in this local Python runtime;
-the export checks above used its existing spreadsheet libraries.
+The worker suite includes the dictionary-row private-storage regression needed
+for candidate registration. The two loopback HTTP tests ran with explicit local
+socket access after the sandbox blocked those sockets in the first pass.
 
 Homepage changes are deferred and are excluded from this work.

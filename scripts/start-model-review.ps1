@@ -1,6 +1,6 @@
 param(
     [string]$Python = '',
-    [string]$ModelVersion = '2.2.0-candidate.1',
+    [string]$ModelVersion = '2.3.0-candidate.1',
     [switch]$Check
 )
 

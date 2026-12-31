@@ -182,7 +182,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
   const [manifest, setManifest] = useState<Manifest | null>(
       preview ? (previewManifest as unknown as Manifest) : null,
     ),
-    [approved, setApproved] = useState(preview && previewApproval.approved);
+    [approved, setApproved] = useState<boolean>(preview && previewApproval.approved);
   const [localModelReview, setLocalModelReview] = useState(false);
   const [calculation, setCalculation] = useState<Calculation | null>(null),
     [inputs, setInputs] = useState<InputValues>({}),

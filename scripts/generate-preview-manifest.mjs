@@ -5,7 +5,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const manifestArgument = process.argv.indexOf("--manifest");
 const sourcePath = manifestArgument >= 0
   ? path.resolve(process.argv[manifestArgument + 1] || "")
-  : path.join(root, "models", "state-rent", "2.2.0-candidate.1.json");
+  : path.join(root, "models", "state-rent", "2.3.0-candidate.1.json");
 const outputArgument = process.argv.indexOf("--output");
 const outputPath = outputArgument >= 0
   ? path.resolve(process.argv[outputArgument + 1] || "")
