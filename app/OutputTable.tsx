@@ -61,6 +61,10 @@ export function OutputTable({ sheet, label }: { sheet: OutputSheet; label: strin
   ) ?? [];
   const bands = model && model.groups.length > 1 ? columnBands(model, columns) : [];
   const hasGroupBands = bands.length > 0;
+  const periodYears = model?.rows.flatMap((row) => {
+    const value = row.find((cell) => cell.column === model.yearColumn)?.value;
+    return typeof value === "number" && Number.isFinite(value) ? [value] : [];
+  }) ?? [];
 
   useEffect(() => {
     const previous = previousSelection.current;
@@ -135,6 +139,15 @@ export function OutputTable({ sheet, label }: { sheet: OutputSheet; label: strin
             </select>
           </label>
         )}
+        {!allCells && (
+          <button
+            type="button"
+            className="btn annual-output__reset-position"
+            onClick={() => viewport.current?.scrollTo({ top: 0, behavior: "instant" })}
+          >
+            Back to first year
+          </button>
+        )}
         <button type="button" className="btn" aria-pressed={allCells} onClick={() => setAllCells((value) => !value)}>
           {allCells ? "Back to annual table" : "View all output cells"}
         </button>
@@ -143,6 +156,7 @@ export function OutputTable({ sheet, label }: { sheet: OutputSheet; label: strin
       {allCells ? <RawOutputTable sheet={sheet} label={label} /> : <>
         <p className="small annual-output__context" role="status" aria-live="polite">
           <strong>{model.label}</strong> · Showing {columns.length} of {model.columns.length} columns · {model.rows.length} rows
+          {periodYears.length > 0 && <> · Full period: years {Math.min(...periodYears)}–{Math.max(...periodYears)}</>}
           {selectedGroup && <> · {selectedGroup.label}</>}
         </p>
         <p className="small annual-output__hint">Year and column headings stay visible as you scroll. The Excel export includes every output column.</p>
