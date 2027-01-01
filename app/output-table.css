@@ -46,6 +46,8 @@
   padding:8px 10px;
   white-space:normal;
 }
+.annual-output__controls .annual-output__reset-position { margin-left:auto; }
+.annual-output__controls .annual-output__reset-position + .btn { margin-left:0; }
 .annual-output__context {
   margin:0 0 5px;
   color:var(--muted);

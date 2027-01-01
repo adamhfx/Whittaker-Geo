@@ -35,6 +35,17 @@ test("legacy field and type-well blocks keep distinct labels and columns",()=>{
   assert.deepEqual(blocks.map(block=>block.rows[0].map(cell=>cell.value)),[[1,10],[1,20],[1,30]]);
 });
 
+test("annual tables retain every period in a 30-year output range", () => {
+  const table=annualTable({name:"30-year OUTPUT",rows:[
+    row([1,"Year"],[2,"Government revenue"]),
+    row([2,"USD"]),
+    ...Array.from({length:31},(_,year)=>row([1,year],[2,year*100])),
+  ]});
+  assert.ok(table);
+  assert.deepEqual(table.rows.map(cells=>cells.find(cell=>cell.column===table.yearColumn)?.value),
+    Array.from({length:31},(_,year)=>year));
+});
+
 test("production forecast columns use the gas, oil and water headings above shared labels", () => {
   const table = annualTable({name: "Project OUTPUT", rows: [
     row([1, "Year (Project)"], [2, "Gas"], [3, "Oil"], [4, "Water"]),
