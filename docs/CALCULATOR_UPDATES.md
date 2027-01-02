@@ -10,6 +10,17 @@ worksheets follow the six input blocks in the
 client's calculation workbook, with year and facility-tier groups expanded
 vertically. The play-ID reference opens by default.
 
+The Schedule tab includes **Review all 20 years**, a read-only comparison grid
+with an activity filter and an optional filter for years needing attention.
+Selecting a value opens its year and focuses that exact input. Invalid numbers,
+out-of-range entries, and fractional well counts use the existing validation
+rules. Valid numbers still need a manual comparison to identify an unintended
+amount or year. The facilities completion rule is shown separately.
+Blank numeric inputs display as zero; activities with no input in a year display
+as not applicable. Pending edits and numeric precision are preserved.
+On phones the review opens on producer wells, with all activities still
+available through the selector. The review itself changes no inputs or saves.
+
 Numeric inputs are capped at 240px and other input controls at 320px, shrinking
 to fit smaller screens. The desktop input pane is 480–620px wide, aiming for
 a 2:5 input/results split on larger screens, and results
