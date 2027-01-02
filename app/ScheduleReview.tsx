@@ -2,31 +2,27 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AlertCircle, ListChecks, X } from "lucide-react";
-import { buildScheduleReview, type ScheduleReviewCell } from "@/lib/schedule-review";
+import { buildScheduleReview } from "@/lib/schedule-review";
 import type { Field, InputValues } from "@/lib/types";
 import "./schedule-review.css";
 
-function cellValue(cell: ScheduleReviewCell): string {
-  if (!cell.field) return "—";
-  if (cell.field.type === "milestone") {
-    if (cell.value === "X") return "Selected";
-    return cell.value == null || cell.value === "" ? "Not selected" : String(cell.value);
-  }
-  if (cell.raw !== undefined) return cell.raw.trim() === "" ? "0" : cell.raw;
-  return String(cell.value ?? 0);
-}
-
-export function ScheduleReview({ fields, inputs, numericDrafts, onLocateField }: {
+export function ScheduleReview({ fields, inputs, numericDrafts, onLocateField, disabled, setValue, setNumericDraft, finishNumericDraft }: {
   fields: Field[];
   inputs: InputValues;
   numericDrafts: Record<string, string>;
   onLocateField: (id: string) => void;
+  disabled: boolean;
+  setValue: (id: string, value: string | number | null) => void;
+  setNumericDraft: (id: string, rawValue: string) => void;
+  finishNumericDraft: (id: string, rawValue: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [activity, setActivity] = useState("all");
   const [issuesOnly, setIssuesOnly] = useState(false);
+  const [editedYears, setEditedYears] = useState<Set<number>>(() => new Set());
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const activityRef = useRef<HTMLSelectElement>(null);
   const locatingRef = useRef(false);
   const initializedActivity = useRef(false);
   const id = useId();
@@ -34,7 +30,11 @@ export function ScheduleReview({ fields, inputs, numericDrafts, onLocateField }:
   const selectedActivity = activity === "all" || review.activities.some((item) => item.key === activity) ? activity : "all";
   const activities = review.activities.filter((item) => selectedActivity === "all" || item.key === selectedActivity);
   const activityKeys = new Set(activities.map((item) => item.key));
-  const years = review.years.filter((year) => !issuesOnly || year.cells.some((cell) => activityKeys.has(cell.activityKey) && cell.issues.length > 0));
+  const yearHasIssues = (year: typeof review.years[number]) => year.cells.some((cell) => activityKeys.has(cell.activityKey) && cell.issues.length > 0);
+  // Keep the active row in place while the user corrects it, including every
+  // keystroke and Tab movement. Refreshing the filter removes resolved rows.
+  const years = review.years.filter((year) => !issuesOnly || yearHasIssues(year) || editedYears.has(year.year));
+  const resolvedYears = issuesOnly ? years.filter((year) => editedYears.has(year.year) && !yearHasIssues(year)).length : 0;
 
   useEffect(() => {
     if (!open) return;
@@ -45,11 +45,14 @@ export function ScheduleReview({ fields, inputs, numericDrafts, onLocateField }:
   }, [open]);
 
   function close() {
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement && dialogRef.current?.contains(active)) active.blur();
     dialogRef.current?.close();
     setOpen(false);
   }
 
   function openReview() {
+    setEditedYears(new Set());
     if (!initializedActivity.current) {
       initializedActivity.current = true;
       if (window.matchMedia("(max-width: 700px)").matches) {
@@ -60,6 +63,16 @@ export function ScheduleReview({ fields, inputs, numericDrafts, onLocateField }:
     setOpen(true);
   }
 
+  function pinEditingYear(year: number) {
+    if (!issuesOnly) return;
+    setEditedYears((previous) => previous.has(year) ? previous : new Set([...previous, year]));
+  }
+
+  function selectActivity(value: string) {
+    setActivity(value);
+    setEditedYears(new Set());
+  }
+
   function locate(field: Field) {
     locatingRef.current = true;
     close();
@@ -67,12 +80,13 @@ export function ScheduleReview({ fields, inputs, numericDrafts, onLocateField }:
   }
 
   const firstMilestone = fields.find((field) => field.type === "milestone");
+  const milestoneActivity = review.years.flatMap((year) => year.cells).find((cell) => cell.field?.id === firstMilestone?.id)?.activityKey;
   return (
     <>
       <section className="schedule-review-entry" aria-labelledby={`${id}-entry`}>
         <div>
           <h4 id={`${id}-entry`}><ListChecks size={18} aria-hidden="true" />Scan your schedule</h4>
-          <p>Compare all {review.years.length} years together and jump straight to any input.</p>
+          <p>Compare {disabled ? "all" : "and edit all"} {review.years.length} years together in one grid.</p>
           {review.issueCount > 0 && <span className="schedule-review-entry__issue"><AlertCircle size={14} aria-hidden="true" />{review.issueCount} {review.issueCount === 1 ? "issue" : "issues"} to review</span>}
         </div>
         <button ref={triggerRef} type="button" className="btn" aria-haspopup="dialog" aria-controls={`${id}-dialog`} aria-expanded={open} onClick={openReview}>
@@ -94,25 +108,26 @@ export function ScheduleReview({ fields, inputs, numericDrafts, onLocateField }:
           <header className="schedule-review-dialog__header">
             <div>
               <h2 id={`${id}-title`}>Review development schedule</h2>
-              <p id={`${id}-intro`}>Select a value to go straight to that input. Filter by activity to compare one item across all years.</p>
+              <p id={`${id}-intro`}>{disabled ? "Review the schedule here. These inputs are read-only for your account." : "Edit values directly here. Changes also appear in the year inputs; use the calculator’s Save controls to keep them."}</p>
             </div>
-            <button type="button" className="btn ghost" aria-label="Close schedule review" onClick={close} autoFocus><X size={17} aria-hidden="true" /><span>Close</span></button>
+            <button type="button" className="btn ghost" aria-label="Close schedule review" onClick={close} autoFocus><X size={17} aria-hidden="true" /><span>Done</span></button>
           </header>
           {open && <>
             <div className="schedule-review-dialog__controls">
               <label className="schedule-review-dialog__activity" htmlFor={`${id}-activity`}>
                 <span>Activity</span>
-                <select id={`${id}-activity`} className="select" aria-label="Activity" value={selectedActivity} onChange={(event) => setActivity(event.target.value)}>
+                <select ref={activityRef} id={`${id}-activity`} className="select" aria-label="Activity" value={selectedActivity} onChange={(event) => selectActivity(event.target.value)}>
                   <option value="all">All activities</option>
                   {review.activities.map((item) => <option key={item.key} value={item.key}>{item.label}{item.unit && item.unit !== "marker" ? ` (${item.unit})` : ""}</option>)}
                 </select>
               </label>
-              <label className="schedule-review-dialog__issues-toggle"><input type="checkbox" checked={issuesOnly} onChange={(event) => setIssuesOnly(event.target.checked)} /><span>Only years needing attention</span></label>
-              <p className="schedule-review-dialog__count" role="status">{years.length} of {review.years.length} years</p>
+              <label className="schedule-review-dialog__issues-toggle"><input type="checkbox" checked={issuesOnly} onChange={(event) => { setIssuesOnly(event.target.checked); setEditedYears(new Set()); }} /><span>Only years needing attention</span></label>
+              {resolvedYears > 0 && <button type="button" className="btn ghost schedule-review-dialog__refresh" onClick={() => { setEditedYears(new Set()); activityRef.current?.focus(); }}>Refresh issue filter</button>}
+              <p className="schedule-review-dialog__count" role="status">{years.length} of {review.years.length} years{resolvedYears > 0 && <> · {resolvedYears} updated</>}</p>
             </div>
             {review.milestoneIssue && <div className="schedule-review-dialog__notice" role="status">
               <AlertCircle size={17} aria-hidden="true" /><p>{review.milestoneIssue}</p>
-              {firstMilestone && <button type="button" className="btn" onClick={() => locate(firstMilestone)}>View facilities marker</button>}
+              {milestoneActivity && <button type="button" className="btn" onClick={() => { selectActivity(milestoneActivity); setIssuesOnly(false); }}>Review facilities years</button>}
             </div>}
             <div className="schedule-review-dialog__body" tabIndex={0} role="region" aria-label="Schedule review values">
               {years.length ? <table className="schedule-review-table" role="table" data-single={activities.length === 1}>
@@ -126,16 +141,35 @@ export function ScheduleReview({ fields, inputs, numericDrafts, onLocateField }:
                     <th role="rowheader" scope="row" id={`${id}-year-${year.year}`}>
                       <button type="button" onClick={() => first && locate(first)} aria-label={`Open Year ${year.year}`} className="schedule-review-table__year">Year {year.year}</button>
                       {issueCount > 0 && <span className="schedule-review-table__year-issue">{issueCount} {issueCount === 1 ? "issue" : "issues"}</span>}
+                      {issuesOnly && editedYears.has(year.year) && issueCount === 0 && <span className="schedule-review-table__updated">Updated</span>}
                     </th>
                     {cells.map((cell, index) => {
                       const item = activities[index];
-                      const value = cellValue(cell);
                       const issueId = `${id}-issue-${year.year}-${index}`;
+                      const field = cell.field;
+                      const inputLabel = `Year ${year.year}, ${item.label}`;
+                      const describedBy = cell.issues.length ? issueId : undefined;
                       return <td role="cell" key={cell.activityKey} headers={`${id}-year-${year.year} ${id}-activity-${index}`} data-invalid={cell.issues.length > 0 || undefined}>
                         <span className="schedule-review-table__mobile-label" aria-hidden="true">{item.label}{item.unit && item.unit !== "marker" && <small>{item.unit}</small>}</span>
-                        {cell.field ? <button type="button" className={`schedule-review-table__value${cell.value === "X" ? " schedule-review-table__value--selected" : ""}`} onClick={() => locate(cell.field!)} aria-label={`Open Year ${year.year}, ${item.label}: ${value}`} aria-describedby={cell.issues.length ? issueId : undefined}>
-                          <span>{value}</span>{cell.issues.length > 0 && <AlertCircle size={15} aria-hidden="true" />}
-                        </button> : <span className="schedule-review-table__na" aria-label="Not applicable">—</span>}
+                        {!field ? <span className="schedule-review-table__na" aria-label="Not applicable">—</span>
+                          : field.type === "milestone" ? <label className="schedule-review-table__milestone">
+                            <input type="radio" name={`${id}-${field.radioGroup || "facilities-completion"}`} checked={cell.value === "X"} disabled={disabled}
+                              aria-label={inputLabel} aria-invalid={cell.issues.length > 0 || undefined} aria-describedby={describedBy}
+                              onFocus={() => pinEditingYear(year.year)} onChange={() => { pinEditingYear(year.year); setValue(field.id, "X"); }} />
+                            <span>{cell.value === "X" ? "Selected" : "Select"}</span>
+                          </label>
+                          : field.type === "select" ? <select className="schedule-review-table__input" disabled={disabled} value={inputs[field.id] ?? ""}
+                            aria-label={inputLabel} aria-invalid={cell.issues.length > 0 || undefined} aria-describedby={describedBy}
+                            onFocus={() => pinEditingYear(year.year)} onChange={(event) => { pinEditingYear(year.year); setValue(field.id, event.target.value); }}>
+                            <option value="">Select…</option>{field.options?.map((option) => <option key={option} value={option}>{field.optionLabels?.[option] || option}</option>)}
+                          </select>
+                          : <input type="text" className="schedule-review-table__input" disabled={disabled} value={field.type === "number" ? numericDrafts[field.id] ?? inputs[field.id] ?? "" : inputs[field.id] ?? ""}
+                            placeholder={field.type === "number" ? "0" : undefined}
+                            inputMode={field.type === "number" ? "decimal" : undefined}
+                            aria-label={inputLabel} aria-invalid={cell.issues.length > 0 || undefined} aria-describedby={describedBy}
+                            onFocus={() => pinEditingYear(year.year)}
+                            onChange={(event) => { pinEditingYear(year.year); if (field.type === "number") setNumericDraft(field.id, event.target.value); else setValue(field.id, event.target.value || null); }}
+                            onBlur={field.type === "number" ? (event) => finishNumericDraft(field.id, event.target.value) : undefined} />}
                         {cell.issues.length > 0 && <span id={issueId} className="schedule-review-table__issue">{cell.issues.join(" ")}</span>}
                       </td>;
                     })}
@@ -143,7 +177,7 @@ export function ScheduleReview({ fields, inputs, numericDrafts, onLocateField }:
                 })}</tbody>
               </table> : <div className="schedule-review-dialog__empty"><p>No years need attention for this activity selection.</p><button type="button" className="btn" onClick={() => setIssuesOnly(false)}>Show all {review.years.length} years</button></div>}
             </div>
-            <footer className="schedule-review-dialog__footer">Checks highlight invalid entries. Compare the values to spot valid numbers entered incorrectly or in the wrong year.</footer>
+            <footer className="schedule-review-dialog__footer">Checks highlight invalid entries. Compare values to spot an unintended amount or year.{resolvedYears > 0 && " Updated rows stay visible until you refresh the issue filter."}</footer>
           </>}
         </section>
       </dialog>
