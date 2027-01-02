@@ -16,7 +16,9 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    // Extensions such as Scribe add attributes to this tag before hydration.
+    // Tolerate those root-only differences; keep checks active in the app below.
+    <html lang="en" suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );
