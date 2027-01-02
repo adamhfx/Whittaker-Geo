@@ -2215,7 +2215,8 @@ function Schedule({
         Project years match the calculation timeline. Select exactly one
         facilities completion year. Blank numeric schedule cells are treated as zero. Expand a year to edit its activities.
       </p>
-      <ScheduleReview fields={fields} inputs={inputs} numericDrafts={numericDrafts} onLocateField={onLocateField} />
+      <ScheduleReview fields={fields} inputs={inputs} numericDrafts={numericDrafts} onLocateField={onLocateField}
+        disabled={disabled} setValue={setValue} setNumericDraft={setNumericDraft} finishNumericDraft={finishNumericDraft} />
       <div className="worksheet-year-list">
         {years.map((year, yearIndex) => {
           const yearFields = fields.filter((field) => field.year === year).sort((a, b) => (a.scheduleRow ?? 0) - (b.scheduleRow ?? 0));
