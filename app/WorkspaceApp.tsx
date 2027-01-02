@@ -552,6 +552,13 @@ export default function App({ preview = false }: { preview?: boolean }) {
     setPendingReviewInput(id);
     selectInputSection(field.group);
   }
+  function locateScheduleInput(id: string) {
+    const field = manifest?.fields.find((candidate) => candidate.id === id && candidate.group === "schedule");
+    if (!field) return;
+    setReviewedInputId(null);
+    setPendingReviewInput(id);
+    selectInputSection(field.group);
+  }
   useEffect(() => {
     setReviewedInputId(null);
     setPendingReviewInput(null);
@@ -1145,7 +1152,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
                   be available after approval.
                 </div>
               )}
-              <div className={manifest.outputViews?.length ? "model-workbench" : undefined} data-input-section={group}>
+              <div className={manifest.outputViews?.length ? "model-workbench" : undefined}>
               <div className="form-layout calculator-input-panel" id="calculator-input-panel" data-input-view="spreadsheet">
                 <header className="calculator-input-panel__header">
                   <div className="calculator-input-panel__toolbar">
@@ -1164,8 +1171,8 @@ export default function App({ preview = false }: { preview?: boolean }) {
                 <section className="card group-card calculator-input-body" ref={inputPanelRef} aria-labelledby="calculator-active-section" tabIndex={0} aria-label="Scrollable calculator inputs">
                   <h3 className="calculator-input-active-heading" id="calculator-active-section" tabIndex={-1}>{currentInputGroup?.name}</h3>
                   {group === "schedule" ? (
-                    <ScheduleReview
-                      pendingReviewInputId={pendingReviewInput}
+                    <Schedule
+                      onLocateField={locateScheduleInput}
                       fields={manifest.fields.filter((f) => f.group === group)}
                       reviewedInputId={reviewedInputId}
                       inputs={inputs}
@@ -2180,6 +2187,62 @@ function FacilitiesSchedule(props: ManifestInputMatrixProps) {
   );
 }
 
+function Schedule({
+  onLocateField,
+  fields,
+  reviewedInputId,
+  inputs,
+  setValue,
+  numericDrafts,
+  setNumericDraft,
+  finishNumericDraft,
+  disabled,
+}: {
+  onLocateField: (id: string) => void;
+  fields: Field[];
+  reviewedInputId?: string | null;
+  inputs: InputValues;
+  setValue: (id: string, v: string | number | null) => void;
+  numericDrafts: Record<string, string>;
+  setNumericDraft: (id: string, rawValue: string) => void;
+  finishNumericDraft: (id: string, rawValue: string) => void;
+  disabled: boolean;
+}) {
+  const years = Array.from(new Set(fields.map((field) => field.year!))).sort((a, b) => a - b);
+  return (
+    <>
+      <p className="subtitle" style={{ marginBottom: 16 }}>
+        Project years match the calculation timeline. Select exactly one
+        facilities completion year. Blank numeric schedule cells are treated as zero. Expand a year to edit its activities.
+      </p>
+      <ScheduleReview fields={fields} inputs={inputs} numericDrafts={numericDrafts} onLocateField={onLocateField}
+        disabled={disabled} setValue={setValue} setNumericDraft={setNumericDraft} finishNumericDraft={finishNumericDraft} />
+      <div className="worksheet-year-list">
+        {years.map((year, yearIndex) => {
+          const yearFields = fields.filter((field) => field.year === year).sort((a, b) => (a.scheduleRow ?? 0) - (b.scheduleRow ?? 0));
+          const selectedFacilitiesYear = yearFields.some((field) => field.type === "milestone" && inputs[field.id] === "X");
+          const rows = buildWorksheetInputSections("schedule", yearFields, inputs).flatMap((section) => section.rows);
+          return (
+            <details className="worksheet-disclosure worksheet-disclosure--year" key={year} open={yearIndex === 0}>
+              <summary><span>Year {year}</span><span className="worksheet-disclosure__detail">{selectedFacilitiesYear ? "Facilities installation year" : `${yearFields.length} activities`}</span></summary>
+              <WorksheetInputRows
+                rows={rows}
+                inputs={inputs}
+                reviewedInputId={reviewedInputId}
+                numericDrafts={numericDrafts}
+                setValue={setValue}
+                setNumericDraft={setNumericDraft}
+                finishNumericDraft={finishNumericDraft}
+                disabled={disabled}
+                heading={`Year ${year} activities and inputs`}
+              />
+            </details>
+          );
+        })}
+      </div>
+    </>
+  );
+}
 function Results({
   tab,
   setTab,

@@ -7,38 +7,32 @@ the approved and active December 19 model (`2.3.0-candidate.1`), with
 202 editable inputs. Owner-local previews calculate against its private workbook;
 production calculations use the authenticated live calculation route. Spreadsheet
 worksheets follow the six input blocks in the
-client's calculation workbook. Schedule years use an editable comparison grid;
-facility tiers expand vertically. The play-ID reference opens by default.
+client's calculation workbook, with year and facility-tier groups expanded
+vertically. The play-ID reference opens by default.
 
-The Schedule tab opens directly into an editable comparison grid for all 20 years,
+The Schedule tab includes **Review all 20 years**, an editable comparison grid
 with an activity filter and an optional filter for years needing attention.
-There is no separate review dialog or set of year accordions. Values use the
-existing draft, validation, facilities-year selection and Save controls. Invalid numbers,
+Values can be corrected directly using the same draft, validation, and facilities
+year selection behavior as the individual year inputs. The year link still
+opens its accordion when needed. Invalid numbers,
 out-of-range entries, and fractional well counts use the existing validation
 rules. Valid numbers still need a manual comparison to identify an unintended
 amount or year. The facilities completion rule is shown separately.
-Blank numeric inputs have zero placeholders; activities with no input in a year
-display as not applicable. Pending edits and numeric precision are preserved.
-The Schedule pane is wider on desktop while keeping results on the right.
-On narrow panes all activity inputs form continuous year groups with no
-horizontal scrolling or expansion steps. Selecting one activity gives a compact
-Year / Value comparison with sticky column headings. Desktop shows all columns
-when the available pane width permits it, using the input pane's existing scroller.
-Tab moves across inputs; Enter and Shift + Enter move to the next or previous
-year in the same activity. Activity-specific help remains available beside the
-selector. Results can reveal and focus a changed schedule field inside the grid.
-Edits update the current draft immediately; users use the existing Save or
-calculation controls.
+Blank numeric inputs display as zero; activities with no input in a year display
+as not applicable. Pending edits and numeric precision are preserved.
+On phones the review opens on producer wells, with all activities still
+available through the selector. Edits update the current draft immediately;
+users close the review and use the existing Save or calculation controls.
 Accounts without editing access see disabled controls. When filtering issues,
 an edited year remains visible while it is corrected, until the issue filter
-is refreshed. Switching input tabs preserves draft edits.
+is refreshed. Closing or pressing Escape preserves draft edits.
 
 Numeric inputs are capped at 240px and other input controls at 320px, shrinking
 to fit smaller screens. The desktop input pane is 480–620px wide, aiming for
 a 2:5 input/results split on larger screens, and results
 fill the remaining width. Desktop results remain on the right of the input editor;
-smaller screens stack results beneath the inputs. Other input tabs remain in one
-reading column.
+smaller screens stack results beneath the inputs. Inputs remain in one reading
+column.
 
 The six worksheet tabs sit at the top of the input pane in a compact, wrapping
 grid. Previous/Next buttons follow each section's content and move focus to the
