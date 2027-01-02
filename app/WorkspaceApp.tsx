@@ -12,6 +12,7 @@ import { InputFeedback } from "./InputFeedback";
 import { CalculatorPlayReference } from "./CalculatorPlayReference";
 import { CalculatorInputLocation } from "./CalculatorInputLocation";
 import { ModelUpdateNotice } from "./ModelUpdateNotice";
+import { ScheduleReview } from "./ScheduleReview";
 import "./model-editor.css";
 import {
   ArrowLeft,
@@ -551,6 +552,13 @@ export default function App({ preview = false }: { preview?: boolean }) {
     setPendingReviewInput(id);
     selectInputSection(field.group);
   }
+  function locateScheduleInput(id: string) {
+    const field = manifest?.fields.find((candidate) => candidate.id === id && candidate.group === "schedule");
+    if (!field) return;
+    setReviewedInputId(null);
+    setPendingReviewInput(id);
+    selectInputSection(field.group);
+  }
   useEffect(() => {
     setReviewedInputId(null);
     setPendingReviewInput(null);
@@ -566,8 +574,8 @@ export default function App({ preview = false }: { preview?: boolean }) {
         ancestor = ancestor.parentElement;
       }
       container?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-      const control = container?.querySelector<HTMLElement>("input:checked, input:not([type=radio]), select")
-        ?? container?.querySelector<HTMLElement>("input") ?? container;
+      const control = container?.querySelector<HTMLElement>("input:checked:enabled, input:not([type=radio]):enabled, select:enabled")
+        ?? container?.querySelector<HTMLElement>("input:enabled") ?? container;
       control?.focus({ preventScroll: true });
       setPendingReviewInput(null);
     });
@@ -1164,6 +1172,7 @@ export default function App({ preview = false }: { preview?: boolean }) {
                   <h3 className="calculator-input-active-heading" id="calculator-active-section" tabIndex={-1}>{currentInputGroup?.name}</h3>
                   {group === "schedule" ? (
                     <Schedule
+                      onLocateField={locateScheduleInput}
                       fields={manifest.fields.filter((f) => f.group === group)}
                       reviewedInputId={reviewedInputId}
                       inputs={inputs}
@@ -2179,6 +2188,7 @@ function FacilitiesSchedule(props: ManifestInputMatrixProps) {
 }
 
 function Schedule({
+  onLocateField,
   fields,
   reviewedInputId,
   inputs,
@@ -2188,6 +2198,7 @@ function Schedule({
   finishNumericDraft,
   disabled,
 }: {
+  onLocateField: (id: string) => void;
   fields: Field[];
   reviewedInputId?: string | null;
   inputs: InputValues;
@@ -2204,6 +2215,7 @@ function Schedule({
         Project years match the calculation timeline. Select exactly one
         facilities completion year. Blank numeric schedule cells are treated as zero. Expand a year to edit its activities.
       </p>
+      <ScheduleReview fields={fields} inputs={inputs} numericDrafts={numericDrafts} onLocateField={onLocateField} />
       <div className="worksheet-year-list">
         {years.map((year, yearIndex) => {
           const yearFields = fields.filter((field) => field.year === year).sort((a, b) => (a.scheduleRow ?? 0) - (b.scheduleRow ?? 0));
